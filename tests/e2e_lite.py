@@ -47,6 +47,9 @@ with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(
         profile,
         executable_path=CHROME,
+        # "chromium" channel = full Chromium in new headless mode; the default
+        # headless shell can not load extensions.
+        channel=None if CHROME else 'chromium',
         headless=True,
         args=[
             f'--disable-extensions-except={EXT}',
