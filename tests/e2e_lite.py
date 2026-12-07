@@ -54,7 +54,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -233,7 +233,55 @@ with sync_playwright() as p:
     check('log mostra eventos ao vivo', rows > 0, f'{rows} linhas')
     lg.screenshot(path=f'{OUT}/7-logger.png')
 
-    # ----------------------------------------------------- 9. sw errors
+    # ------------------------------------------- 9. AntiAdBlockCore (real-like)
+    print('\n[9] AntiAdBlockCore como no filecatchers/fcportables')
+    p3 = ctx.new_page()
+    p3.goto('http://aabc.test/aabc-real.html')
+    time.sleep(3)
+    covered = p3.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('parede em shadow DOM fechado aparece (antes)', covered)
+    tid3 = tab_id('aabc.test')
+    st = msg({'what': 'pb:rescan', 'tabId': tid3})
+    rep = st.get('report') or {}
+    aabc = next((d for d in rep.get('detections', []) if d['id'] == 'antiadblockcore'), None)
+    check('detecta AntiAdBlockCore com loader first-party', aabc and any('q7x2k.aabc.test' in e['detail'] for e in aabc['evidence']), json.dumps(aabc)[:200] if aabc else '')
+    check('reconhece a parede em shadow DOM fechado', len(rep.get('walls', [])) > 0, json.dumps(rep.get('walls'))[:160])
+    r = msg({'what': 'pb:neutralize', 'tabId': tid3})
+    check('regra bloqueia o host do loader', '||q7x2k.aabc.test^' in r.get('rules', {}).get('network', []), json.dumps(r.get('rules', {}).get('network')))
+    p3.reload()
+    time.sleep(3)
+    covered = p3.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('após neutralizar: loader bloqueado, sem parede', not covered)
+    p3.screenshot(path=f'{OUT}/8-aabc-after.png')
+
+    print('\n[10] parede que se defende (estilo inline re-aplicado)')
+    p4 = ctx.new_page()
+    p4.goto('http://shadow.test/shadow-wall.html')
+    time.sleep(2)
+    tid4 = tab_id('shadow.test')
+    # picker must sit above the wall (the reason uBO's picker "does not work" there)
+    p4.bring_to_front()
+    ext.evaluate(f"""chrome.scripting.executeScript({{ target: {{ tabId: {tid4} }}, files: [
+        '/js/scripting/css-procedural-api.js', '/js/scripting/tool-overlay.js', '/js/scripting/picker.js' ] }})""")
+    time.sleep(2.5)
+    on_top = ext.evaluate(f"""chrome.scripting.executeScript({{ target: {{ tabId: {tid4} }}, func: () => {{
+        const c = self.ubolOverlay && self.ubolOverlay.frameContainer;
+        return !!c && document.elementFromPoint(innerWidth / 2, innerHeight / 2) === c;
+    }} }}).then(r => r[0].result)""")
+    p4.screenshot(path=f'{OUT}/10-picker-over-wall.png')
+    check('seletor fica ACIMA da parede anti-adblock', on_top)
+    p4.keyboard.press('Escape')
+    msg({'what': 'pb:rescan', 'tabId': tid4})
+    msg({'what': 'pb:neutralize', 'tabId': tid4})
+    p4.reload()
+    time.sleep(5)
+    top = p4.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName")
+    scroll = p4.evaluate("getComputedStyle(document.body).overflowY")
+    p4.screenshot(path=f'{OUT}/9-shadow-after.png')
+    check('parede escondida via CSS de usuário mesmo brigando', '-' not in top, f'top={top}')
+    check('rolagem liberada mesmo com !important inline', scroll != 'hidden', scroll)
+
+    # ----------------------------------------------------- 11. sw errors
     errs = msg({'what': 'pb:getLog', 'limit': 5000})
     ext_errors = [e['msg'] for e in errs if e.get('src') == 'ext' and e.get('level') == 'error']
     check('sem erros internos no service worker', len(ext_errors) == 0, ' | '.join(ext_errors)[:300])

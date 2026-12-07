@@ -132,6 +132,9 @@ pbc.selectorFor = function(el) {
             return all.length >= 1 && all.length <= 3 && Array.from(all).includes(el);
         } catch { return false; }
     };
+    if ( el.localName.includes('-') && unique(el.localName) ) {
+        return el.localName;
+    }
     if ( el.id && randomish(el.id) === false ) {
         const sel = `#${cssEscape(el.id)}`;
         if ( unique(sel) ) { return sel; }

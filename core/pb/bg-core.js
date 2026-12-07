@@ -611,6 +611,21 @@ export function createCore(adapter) {
         case 'pb:rec':
             if ( typeof tabId === 'number' ) { onRecEvents(msg, tabId, sender.frameId); }
             return;
+        case 'pb:hideCSS':
+            if ( typeof tabId !== 'number' || typeof msg.css !== 'string' ) { return; }
+            // only honored on hosts the user neutralized
+            if ( hostNeutralizedBy(await getNeutralized(), hostFromURL(sender.tab.url || '')) === null ) { return; }
+            try {
+                await webext.scripting.insertCSS({
+                    target: { tabId, frameIds: [ sender.frameId ?? 0 ] },
+                    css: msg.css.slice(0, 20000),
+                    origin: 'USER',
+                });
+                logEvent({ src: 'cleanup', level: 'info', tabId, msg: `CSS de usuário aplicado: ${msg.css.split('\n')[0].slice(0, 160)}` });
+            } catch (e) {
+                logEvent({ src: 'ext', level: 'warn', tabId, msg: `hideCSS: ${e}` });
+            }
+            return true;
         case 'pb:pickerGuard':
             // Picker/zapper UI protection: page scripts can no longer remove
             // or detach the element carrying the (random) attribute.

@@ -20,6 +20,7 @@ if ( pbc === undefined ) { return; }
 
 const removed = new WeakSet();
 let count = 0;
+let lastCSS = '';
 
 // Relay defuser events (MAIN world) to the background logger
 document.addEventListener(`${pbc.channel}:defuser`, ev => {
@@ -49,6 +50,18 @@ function sweep(reason) {
     }
     if ( hit || (count !== 0 && pbc.isScrollLocked()) ) {
         pbc.unlockPage();
+        // Walls that fight back (re-apply their inline `!important` style on
+        // every mutation) lose against a user-origin stylesheet, which the
+        // page can neither see nor override.
+        const sels = walls.map(w => w.selector).filter(Boolean);
+        const css = [
+            sels.length ? `${sels.join(',\n')} { display: none !important; visibility: hidden !important; }` : '',
+            'html, body { overflow: auto !important; overflow-y: auto !important; }',
+        ].join('\n');
+        if ( css !== lastCSS ) {
+            lastCSS = css;
+            pbc.send({ what: 'pb:hideCSS', css });
+        }
     }
 }
 
