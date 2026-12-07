@@ -54,6 +54,8 @@ pbc.isOverlayLike = function(el) {
     if ( el instanceof Element === false ) { return false; }
     if ( el === document.documentElement || el === document.body ) { return false; }
     if ( el.localName === 'dialog' && el.open ) { return true; }
+    try { if ( el.matches(':popover-open') ) { return true; } } catch { }
+    if ( el.localName.includes('-') && pbc.shadowOf(el) && pbc.coverage(el) >= 0.3 ) { return true; }
     const style = pbc.nativeStyle(el);
     if ( style === null ) { return false; }
     const pos = style.position;
@@ -68,10 +70,50 @@ pbc.isOverlayLike = function(el) {
     return false;
 };
 
+// Closed shadow roots are readable from content scripts (Chrome: chrome.dom,
+// Firefox: element.openOrClosedShadowRoot). Anti-adblock walls hide there.
+pbc.shadowOf = function(el) {
+    try {
+        if ( webext.dom && typeof webext.dom.openOrClosedShadowRoot === 'function' ) {
+            return webext.dom.openOrClosedShadowRoot(el) || null;
+        }
+        return el.openOrClosedShadowRoot || el.shadowRoot || null;
+    } catch {
+        return null;
+    }
+};
+
 pbc.textOf = function(el, max = 3000) {
     let s = '';
     try { s = el.innerText || el.textContent || ''; } catch { }
+    if ( s.trim() === '' || el.localName.includes('-') ) {
+        const sr = pbc.shadowOf(el);
+        if ( sr ) {
+            for ( const child of sr.children ) {
+                if ( child.localName === 'style' || child.localName === 'script' ) { continue; }
+                try { s += ' ' + (child.innerText || child.textContent || ''); } catch { }
+                if ( s.length > max ) { break; }
+            }
+        }
+    }
     return s.length > max ? s.slice(0, max) : s;
+};
+
+// Visible area of an element, looking inside its (closed) shadow root when
+// the host itself has no box (e.g. 0-height custom element)
+pbc.coverage = function(el) {
+    const area = r => Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+        Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    let best = area(el.getBoundingClientRect());
+    const sr = pbc.shadowOf(el);
+    if ( sr ) {
+        for ( const child of sr.querySelectorAll('*') ) {
+            const st = pbc.nativeStyle(child);
+            if ( st === null || (st.position !== 'fixed' && st.position !== 'absolute') ) { continue; }
+            best = Math.max(best, area(child.getBoundingClientRect()));
+        }
+    }
+    return best / pbc.viewportArea();
 };
 
 /******************************************************************************/
@@ -134,6 +176,10 @@ const overlayRoot = function(el) {
         if ( pbc.isOverlayLike(node) ) { best = node; }
         node = node.parentElement || (node.getRootNode && node.getRootNode().host) || null;
     }
+    // Custom-element host on top of the page (closed shadow wall)
+    if ( best === null && el instanceof Element && el.localName.includes('-') && pbc.shadowOf(el) ) {
+        if ( pbc.coverage(el) >= 0.3 ) { best = el; }
+    }
     return best;
 };
 
@@ -160,14 +206,25 @@ pbc.findWalls = function() {
             try { for ( const el of document.querySelectorAll(sel) ) { candidates.add(el); } } catch { }
         }
     }
+    // Topmost element at most sample points = what covers the page
+    const tops = new Map();
+    for ( const [ x, y ] of points ) {
+        let top = null;
+        try { top = document.elementFromPoint(x, y); } catch { }
+        if ( top ) { tops.set(top, (tops.get(top) || 0) + 1); }
+    }
+    for ( const [ el, n ] of tops ) {
+        if ( n >= 3 ) { candidates.add(el); }
+    }
     const walls = new Map();
     for ( const el of candidates ) {
         if ( el instanceof Element === false ) { continue; }
         const rootEl = overlayRoot(el) || (el.localName === 'dialog' ? el : null);
         if ( rootEl === null || walls.has(rootEl) ) { continue; }
-        if ( pbc.isVisible(rootEl) === false ) { continue; }
-        const text = pbc.textOf(rootEl);
-        if ( text.length > 2500 ) { continue; } // article, not a modal
+        if ( pbc.isVisible(rootEl) === false && pbc.coverage(rootEl) < 0.3 ) { continue; }
+        const special = rootEl.localName === 'dialog' || rootEl.localName.includes('-');
+        const text = pbc.textOf(rootEl, special ? 8000 : 3000);
+        if ( text.length > (special ? 7900 : 2500) ) { continue; } // article, not a modal
         if ( sigs.wallText.test(text) === false ) { continue; }
         walls.set(rootEl, {
             selector: pbc.selectorFor(rootEl),

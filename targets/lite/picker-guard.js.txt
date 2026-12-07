@@ -29,4 +29,15 @@
         this.pbObserver = new MutationObserver(repair);
         this.pbObserver.observe(document.documentElement, { childList: true });
         this.pbObserver.observe(this.frameContainer, { attributes: true });
+        // hidePopover() or a newer top-layer element leave no DOM trace
+        const timer = self.setInterval(( ) => {
+            if ( self.ubolOverlay !== this || this.pbObserver === null ) { return self.clearInterval(timer); }
+            const c = this.frameContainer;
+            if ( Boolean(c) === false ) { return; }
+            const top = document.elementFromPoint(self.innerWidth / 2, self.innerHeight / 2);
+            if ( top !== null && top !== c && c.matches(':popover-open') ) {
+                try { c.hidePopover(); c.showPopover(); } catch { }
+            }
+            repair();
+        }, 1000);
     },

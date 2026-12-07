@@ -30,7 +30,7 @@ const Reflect_apply = Reflect.apply;
 const ch = 'PB_CHANNEL_TOKEN';
 
 const BAIT_RE = /(?:^|[\s_-])(?:ads?|adv|advert\w*|adsbox|ad-?banner|ad-?unit|adsbygoogle|pub_\d+x\d+|textads?|banner-?ads?|sponsor\w*|ad-?container|ad-?slot|ad-?placeholder|adblock\w*|afs_ads|bait|doubleclick|ad-?zone)(?:[\s_-]|$)/i;
-const AD_URL_RE = /googlesyndication\.com|doubleclick\.net|googletagservices\.com|googletagmanager\.com\/gtag\/js\?id=AW|adservice\.google\.|amazon-adsystem\.com|adnxs\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|popads\.net|propellerads|exoclick|juicyads|adsterra|\/ads?\.js(?:\?|$)|\/adsbygoogle|\/advert(?:s|isement|ising)?[\/._-]|\/prebid|\/pagead\/|\/ad[-_]?(?:frame|banner|script|loader|block|manager)[\/._-]|[?&](?:ad_?unit|ad_?slot)=|\/(?:fuck|block|sniff)adblock|\/banners?\.js|\/adframe|\/adsense|antiadblockcore|btloader\.com|fundingchoicesmessages|adservice\.google|\/integrator\.js/i;
+const AD_URL_RE = /googlesyndication\.com|doubleclick\.net|googletagservices\.com|googletagmanager\.com\/gtag\/js\?id=AW|adservice\.google\.|amazon-adsystem\.com|adnxs\.com|criteo\.(?:com|net)|taboola\.com|outbrain\.com|popads\.net|propellerads|exoclick|juicyads|adsterra|\/ads?\.js(?:\?|$)|\/adsbygoogle|\/advert(?:s|isement|ising)?[\/._-]|\/prebid|\/pagead\/|\/ad[-_]?(?:frame|banner|script|loader|block|manager)[\/._-]|[?&](?:ad_?unit|ad_?slot)=|\/(?:fuck|block|sniff)adblock|\/banners?\.js|\/adframe|\/adsense|antiadblockcore|btloader\.com|fundingchoicesmessages|adservice\.google|\/integrator\.js|\/r\/(?:ads|pagead|adframe)\/[a-z]{2}[0-9a-f]{8,14}\.js/i;
 const NAG_RE = /ad[\s-]?block|bloqueador|bloqueur|werbeblocker|blocco annunci|disable.+blocker|whitelist/i;
 
 /******************************************************************************/

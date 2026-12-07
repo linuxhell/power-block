@@ -37,12 +37,26 @@ const signatures = [
         vendor: 'antiadblockcore.com',
         url: 'https://antiadblockcore.com/',
         meta: [ 'meta[name="antiadblockcore-verification" i]' ],
+        // First-party delivery seen on filecatchers.com / fcportables.com:
+        //   https://qbp5y.filecatchers.com/e27011346afc2e5b.min.js?ver=3.7.1
+        //   https://z9snqc.fcportables.com/4245c2/4b7ea0/main.fb71facc6f58dac3.min.js
+        // with baits on the same host: /r/ads/sq….js, /r/pagead/sw….js, /r/adframe/wl….js
         scriptSrc: [ 'antiadblockcore\\.com', '/aabc[-_.]?(?:loader|core|detect)', 'antiadblockcore' ],
+        // Only counted when served from a random-looking subdomain of the
+        // site itself (avoids matching ordinary hashed CDN bundles)
+        scriptSrcFirstParty: [
+            '^https?://[a-z0-9]{4,8}\\.[^/]+/(?:[0-9a-f]{6}/[0-9a-f]{6}/main\\.)?[0-9a-f]{16}\\.min\\.js',
+            '^https?://[a-z0-9]{4,8}\\.[^/]+/r/(?:ads|pagead|adframe)/[a-z]{2}[0-9a-f]{8,14}\\.js',
+        ],
         inline: [ 'antiadblockcore', 'AntiAdBlockCore', '\\baabc(?:Config|_cfg|Detect)' ],
-        globals: [ 'AntiAdBlockCore', 'antiAdBlockCore', 'aabcConfig', '__aabc' ],
+        globals: [ 'AntiAdBlockCore', 'antiAdBlockCore', 'aabcConfig', '__aabc', '__tlm', '__tlx' ],
+        // Wall host: <C40B-CD6AB data-c40bcd6ab-h> appended to <html>, closed shadow root
+        customDom: 'aabcHost',
         dom: [ '[id^="aabc-" i]', '[class*="aabc-" i]', '[id*="antiadblockcore" i]' ],
         neutralize: {
             network: [ '||antiadblockcore.com^' ],
+            // block the site's own CNAME'd loader host found as evidence
+            blockScriptHosts: true,
             scriptlets: [
                 'abort-current-script, document.createElement, antiadblockcore',
                 'abort-on-property-read, AntiAdBlockCore',
@@ -119,10 +133,10 @@ const signatures = [
         scriptSrc: [ 'fundingchoicesmessages\\.google\\.com', '/fc/abm' ],
         inline: [ 'googlefc', 'fundingchoicesmessages' ],
         globals: [ 'googlefc', '__googlefc' ],
-        dom: [ '.fc-ab-root', '.fc-dialog-container', 'div.fc-ab-dialog' ],
+        dom: [ '.fc-ab-root', '.fc-dialog-container', 'div.fc-ab-dialog', '.fc-monetization-dialog', '.fc-message-root' ],
         neutralize: {
             network: [ '||fundingchoicesmessages.google.com^$script' ],
-            cosmetic: [ '.fc-ab-root', '.fc-dialog-container' ],
+            cosmetic: [ '.fc-ab-root', '.fc-dialog-container', '.fc-message-root' ],
         },
     },
     {

@@ -49,5 +49,13 @@ const pbGuard = ( ) => {
     pbObserver = new MutationObserver(repair);
     pbObserver.observe(document.documentElement, { childList: true });
     pbObserver.observe(pickerContainer, { attributes: true });
+    const timer = self.setInterval(( ) => {
+        if ( pbObserver === null || pickerContainer === null ) { return self.clearInterval(timer); }
+        const top = document.elementFromPoint(self.innerWidth / 2, self.innerHeight / 2);
+        if ( top !== null && top !== pickerContainer && pickerContainer.matches(':popover-open') ) {
+            try { pickerContainer.hidePopover(); pickerContainer.showPopover(); } catch { }
+        }
+        repair();
+    }, 1000);
 };
 

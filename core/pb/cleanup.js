@@ -37,6 +37,8 @@ function sweep(reason) {
         if ( removed.has(w.el) ) { continue; }
         removed.add(w.el);
         w.el.style.setProperty('display', 'none', 'important');
+        try { if ( w.el.matches(':popover-open') ) { w.el.hidePopover(); } } catch { }
+        try { if ( w.el.localName === 'dialog' && w.el.open ) { w.el.close(); } } catch { }
         hit = true;
         count += 1;
         pbc.send({

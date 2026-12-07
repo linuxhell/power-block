@@ -22,6 +22,7 @@ if ( location.protocol !== 'http:' && location.protocol !== 'https:' ) { return;
 const compiled = sigs.list.map(sig => ({
     sig,
     scriptSrc: (sig.scriptSrc || []).map(s => new RegExp(s, 'i')),
+    scriptSrcFP: (sig.scriptSrcFirstParty || []).map(s => new RegExp(s, 'i')),
     inline: (sig.inline || []).map(s => new RegExp(s)),
 }));
 
@@ -37,6 +38,20 @@ function scoreBab(text, tokens) {
     let hit = 0;
     for ( const t of tokens ) { if ( text.includes(t) ) { hit += 1; } }
     return hit / tokens.length >= 0.8;
+}
+
+// AntiAdBlockCore wall host: random custom element like <c40b-cd6ab
+// data-c40bcd6ab-h> appended to <html> (or <body>)
+function findAabcHost() {
+    for ( const parent of [ document.documentElement, document.body ] ) {
+        if ( parent === null ) { continue; }
+        for ( const el of parent.children ) {
+            const m = /^([a-z0-9]{3,6})-([a-z0-9]{3,8})$/.exec(el.localName);
+            if ( m === null ) { continue; }
+            if ( el.hasAttribute(`data-${m[1]}${m[2]}-h`) ) { return el; }
+        }
+    }
+    return null;
 }
 
 function collectScripts() {
@@ -65,7 +80,16 @@ async function scan(reason) {
     const globalSet = new Map((globals || []).map(([ n, t ]) => [ n, t ]));
     const detections = [];
 
-    for ( const { sig, scriptSrc, inline: inlineRes } of compiled ) {
+    const siteBase = location.hostname.split('.').slice(-2).join('.');
+    const randomFirstParty = url => {
+        try {
+            const h = new URL(url).hostname;
+            const label = h.split('.')[0];
+            return h.endsWith(`.${siteBase}`) && /\d/.test(label) && /[a-z]/.test(label) && label !== 'www';
+        } catch { return false; }
+    };
+
+    for ( const { sig, scriptSrc, scriptSrcFP, inline: inlineRes } of compiled ) {
         const evidence = [];
         let score = 0;
         const add = (w, kind, detail) => {
@@ -81,6 +105,10 @@ async function scan(reason) {
         for ( const re of scriptSrc ) {
             const hit = srcs.find(u => re.test(u));
             if ( hit ) { add(0.8, 'script', hit); }
+        }
+        for ( const re of scriptSrcFP ) {
+            const hit = srcs.find(u => re.test(u) && randomFirstParty(u));
+            if ( hit ) { add(0.85, 'script', hit); }
         }
         for ( const name of sig.globals || [] ) {
             if ( globalSet.has(name) && !(self.pbDefuserActive && ownStubs.has(name)) ) { add(0.4, 'global', `window.${name} (${globalSet.get(name)})`); }
@@ -98,6 +126,10 @@ async function scan(reason) {
                 const i = m ? Math.max(0, m.index - 40) : 0;
                 add(0.5, 'inline', hit.slice(i, i + 120).replace(/\s+/g, ' '));
             }
+        }
+        if ( sig.customDom === 'aabcHost' ) {
+            const host = findAabcHost();
+            if ( host ) { add(0.9, 'dom', `<${host.localName} ${Array.from(host.attributes).map(a => a.name).join(' ')}> (parede em shadow DOM fechado)`); }
         }
         if ( sig.babLike && inline.some(t => scoreBab(t, sig.babLike)) ) {
             add(0.8, 'inline', 'script ofuscado com assinatura BlockAdBlock');

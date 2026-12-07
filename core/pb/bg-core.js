@@ -205,7 +205,7 @@ export function createCore(adapter) {
         ? `${filter},domain=${host}`
         : `${filter}$domain=${host}`;
 
-    function buildRules(host, detectionIds, walls) {
+    function buildRules(host, detectionIds, walls, detections = []) {
         const ids = detectionIds.length ? detectionIds : [ 'generic' ];
         const network = new Set();
         const scriptlets = new Set();
@@ -219,6 +219,18 @@ export function createCore(adapter) {
             for ( const s of n.scriptlets || [] ) { scriptlets.add(`${host}##+js(${s})`); }
             for ( const c of n.cosmetic || [] ) { cosmetic.add(c); }
             if ( n.hard ) { hard = true; }
+            // First-party (CNAME) loader hosts seen as evidence, e.g.
+            // qbp5y.filecatchers.com → ||qbp5y.filecatchers.com^
+            if ( n.blockScriptHosts ) {
+                const det = detections.find(d => d.id === id);
+                for ( const e of det?.evidence || [] ) {
+                    if ( e.kind !== 'script' ) { continue; }
+                    let h = '';
+                    try { h = new URL(e.detail).hostname; } catch { continue; }
+                    if ( h === host || h === `www.${host}` ) { continue; }
+                    network.add(`||${h}^`);
+                }
+            }
         }
         for ( const w of walls || [] ) {
             if ( w.selector && w.selector.includes(':nth-of-type') === false ) { cosmetic.add(w.selector); }
@@ -235,7 +247,7 @@ export function createCore(adapter) {
         const ids = report.detections.map(d => d.id);
         const names = report.detections.map(d => d.name);
         if ( names.length === 0 ) { names.push('anti-adblock genérico'); }
-        const rules = buildRules(host, ids, report.walls);
+        const rules = buildRules(host, ids, report.walls, report.detections);
 
         // 1. "Meus filtros" block (network + scriptlets)
         await removeBlocks(host);
