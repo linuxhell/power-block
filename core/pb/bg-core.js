@@ -478,6 +478,7 @@ export function createCore(adapter) {
         port.onMessage.addListener(( ) => { /* keep-alive ping */ });
         port.onDisconnect.addListener(( ) => {
             ports.delete(port);
+            if ( ports.size === 0 && previews.size !== 0 ) { discardPreview(true); }
             updateNetListeners();
         });
         updateNetListeners();
@@ -551,6 +552,69 @@ export function createCore(adapter) {
         await store.set('pb.rules', meta);
         logEvent({ src: 'ext', level: 'info', msg: t('b.ruleRemoved', entry?.filter || id) });
         return { ok: true };
+    }
+
+    /**************************************************************************/
+    // Rule preview: apply a rule TEMPORARILY, reload the site, let the user
+    // look, then keep (becomes a normal rule) or discard. Previews vanish
+    // automatically after 10 minutes or when the collector is closed.
+
+    const previews = new Map();
+
+    async function previewRule(rule, tabId) {
+        await discardPreview();
+        const id = `p${Date.now().toString(36)}`;
+        let handle;
+        if ( rule.kind === 'cosmetic' ) {
+            handle = { css: `${rule.selector} { display: none !important; }` };
+            try {
+                await webext.scripting.insertCSS({ target: { tabId, allFrames: false }, css: handle.css, origin: 'USER' });
+            } catch { }
+        } else if ( adapter.applyTempRule ) {
+            handle = await adapter.applyTempRule(rule);
+        } else {
+            const text = await adapter.getUserFiltersText() || '';
+            await adapter.setUserFiltersText(`${text.replace(/\s+$/, '')}\n\n! ● Power Block · preview · ${id}\n${rule.filter}\n`);
+            handle = { temp: true };
+        }
+        const timer = setTimeout(( ) => discardPreview(), 10 * 60 * 1000);
+        previews.set(id, { id, rule, tabId, handle, timer });
+        if ( rule.kind !== 'cosmetic' ) {
+            await webext.tabs.reload(tabId).catch(( ) => {});
+        }
+        logEvent({ src: 'ext', level: 'info', tabId, msg: t('b.previewOn', rule.filter) });
+        return { ok: true, id };
+    }
+
+    async function discardPreview(reload = false) {
+        for ( const p of previews.values() ) {
+            clearTimeout(p.timer);
+            if ( p.rule.kind === 'cosmetic' ) {
+                try { await webext.scripting.removeCSS({ target: { tabId: p.tabId }, css: p.handle.css, origin: 'USER' }); } catch { }
+            } else if ( adapter.removeTempRule && p.handle?.temp !== true ) {
+                await adapter.removeTempRule(p.handle);
+            } else {
+                const text = await adapter.getUserFiltersText() || '';
+                const lines = text.split(/\r?\n/);
+                const out = [];
+                for ( let i = 0; i < lines.length; i++ ) {
+                    if ( lines[i] === `! ● Power Block · preview · ${p.id}` ) { i += 1; continue; }
+                    out.push(lines[i]);
+                }
+                await adapter.setUserFiltersText(out.join('\n').replace(/\n{3,}/g, '\n\n'));
+            }
+            logEvent({ src: 'ext', level: 'info', tabId: p.tabId, msg: t('b.previewOff', p.rule.filter) });
+            if ( reload && p.rule.kind !== 'cosmetic' ) { await webext.tabs.reload(p.tabId).catch(( ) => {}); }
+        }
+        previews.clear();
+        return { ok: true };
+    }
+
+    async function keepPreview() {
+        const p = [ ...previews.values() ][0];
+        if ( p === undefined ) { return { ok: false }; }
+        await discardPreview(false);
+        return addRule(p.rule);
     }
 
     async function recStart(tabId) {
@@ -767,6 +831,13 @@ export function createCore(adapter) {
         case 'pb:listRules': return listRules();
         case 'pb:addRule': return addRule(msg.rule || {});
         case 'pb:removeRule': return removeRule(msg.id);
+        case 'pb:previewRule': return previewRule(msg.rule || {}, msg.tabId);
+        case 'pb:keepPreview': return keepPreview();
+        case 'pb:discardPreview': return discardPreview(msg.reload === true);
+        case 'pb:getPreview': {
+            const p = [ ...previews.values() ][0];
+            return p ? { id: p.id, rule: p.rule, tabId: p.tabId } : null;
+        }
         case 'pb:langChanged':
             await initLang();
             adapter.onLangChanged?.();

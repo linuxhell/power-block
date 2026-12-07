@@ -112,6 +112,7 @@ export const adapter = {
         const map = await loadRuleset(rulesetId);
         const rule = map.get(ruleId);
         const list = rulesetId === '_dynamic' ? 'Meus filtros / My filters'
+            : rulesetId === '_session' && ruleId >= 7000000 ? 'Prévia / Preview / 预览'
             : rulesetNames.get(rulesetId) || rulesetId;
         const text = rule ? ruleToText(rule) : `${rulesetId}/${ruleId}`;
         return { text, list, id: `${rulesetId}/${ruleId}`, allow: /^@@/.test(text), mine: rulesetId === '_dynamic' };
@@ -120,6 +121,33 @@ export const adapter = {
     // Free the big ruleset JSON files when nobody looks at the collector
     onLoggerStateChanged(active) {
         if ( active === false ) { rulesetCache.clear(); }
+    },
+
+    // Preview = DNR session rule: instant, no recompilation, gone on restart
+    async applyTempRule(rule) {
+        const id = 7000000 + Math.floor(Math.random() * 900000);
+        const condition = {};
+        if ( rule.url ) {
+            condition.urlFilter = `|${rule.url}`;
+        } else {
+            condition.requestDomains = [ rule.host ];
+        }
+        if ( rule.site ) { condition.initiatorDomains = [ rule.site ]; }
+        if ( rule.type ) { condition.resourceTypes = [ rule.type ]; }
+        const action = rule.kind === 'allow' ? { type: 'allow' } : { type: 'block' };
+        if ( rule.kind === 'allow' ) {
+            condition.resourceTypes = condition.resourceTypes ||
+                [ 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'media', 'websocket', 'other' ];
+        }
+        await dnr.updateSessionRules({ addRules: [ { id, priority: 3000000, action, condition } ] });
+        rulesetCache.delete('_session');
+        return { id };
+    },
+
+    async removeTempRule(handle) {
+        if ( handle?.id === undefined ) { return; }
+        await dnr.updateSessionRules({ removeRuleIds: [ handle.id ] }).catch(( ) => {});
+        rulesetCache.delete('_session');
     },
 
     supportsScriptlets() {

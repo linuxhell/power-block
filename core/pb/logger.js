@@ -425,15 +425,52 @@ function updatePreview() {
 
 $('#ruleDialog').addEventListener('close', async ( ) => {
     const dlg = $('#ruleDialog');
-    if ( dlg.returnValue !== 'create' ) { return; }
     const c = selectedChoice();
     if ( c === null ) { return; }
+    if ( dlg.returnValue === 'test' ) {
+        const e = entryById(dlg.dataset.entry);
+        const tabId = e && e.tabId >= 0 ? e.tabId : parseInt($('#tabFilter').value, 10);
+        if ( Number.isInteger(tabId) === false ) { return; }
+        await send({ what: 'pb:previewRule', rule: c.rule, tabId });
+        showPreviewBar({ rule: c.rule, tabId });
+        return;
+    }
+    if ( dlg.returnValue !== 'create' ) { return; }
     const r = await send({ what: 'pb:addRule', rule: c.rule });
     if ( r?.ok !== true ) { toast(t('p.failed')); return; }
     await loadMyRules();
     renderAll();
     const e = entryById(dlg.dataset.entry);
     toast(t('r.created'), t('r.reload'), ( ) => e && reloadTabOf(e));
+});
+
+function showPreviewBar(p) {
+    const bar = $('#previewBar');
+    if ( !p ) { bar.hidden = true; return; }
+    $('#previewTitle').textContent = t('r.testing', p.rule.filter);
+    bar.dataset.tab = p.tabId;
+    bar.hidden = false;
+}
+
+$('#previewKeep').addEventListener('click', async ( ) => {
+    const r = await send({ what: 'pb:keepPreview' });
+    showPreviewBar(null);
+    await loadMyRules();
+    renderAll();
+    if ( r?.ok ) { toast(t('r.created'), t('r.reload'), ( ) => webext.tabs.reload(parseInt($('#previewBar').dataset.tab, 10))); }
+});
+$('#previewDiscard').addEventListener('click', async ( ) => {
+    await send({ what: 'pb:discardPreview', reload: true });
+    showPreviewBar(null);
+    toast(t('r.discarded'));
+});
+$('#previewSite').addEventListener('click', async ( ) => {
+    const tabId = parseInt($('#previewBar').dataset.tab, 10);
+    const tb = await webext.tabs.get(tabId).catch(( ) => null);
+    if ( tb ) {
+        await webext.tabs.update(tabId, { active: true });
+        try { await webext.windows.update(tb.windowId, { focused: true }); } catch { }
+    }
 });
 
 /******************************************************************************/
@@ -819,6 +856,7 @@ $('#stateTab').addEventListener('change', renderState);
 
 await fillTabSelectors();
 await loadMyRules();
+showPreviewBar(await send({ what: 'pb:getPreview' }));
 connect();
 setInterval(( ) => { try { port.postMessage({ what: 'ping' }); } catch { } }, 20000);
 if ( params.get('diagnose') ) { showView('diag'); }

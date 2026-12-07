@@ -81,7 +81,7 @@ dialog .preview code { color: var(--fg); background: var(--row); padding: 2px 6p
 button.primary { background: var(--red) !important; color: #fff !important; border: 0 !important; border-radius: 8px; padding: 8px 16px; font-weight: 700; }
 button.primary:disabled { opacity: .5; }
 
-#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 14px; border-radius: 10px; z-index: 20; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 30px rgb(0 0 0 / 35%); }
+#toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 14px; border-radius: 10px; z-index: 20; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 30px rgb(0 0 0 / 35%); }
 #toast[hidden] { display: none; }
 #toast button { background: var(--red); color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; }
 
@@ -96,3 +96,11 @@ table.grid td { padding: 6px; border-bottom: 1px solid var(--line); vertical-ali
 table.grid tr.rk-allow td:nth-child(2) code { color: #0b7a30; }
 table.grid tr.rk-block td:nth-child(2) code { color: #8b0000; }
 @media (prefers-color-scheme: dark) { table.grid tr.rk-block td:nth-child(2) code { color: #ff9a9a; } table.grid tr.rk-allow td:nth-child(2) code { color: #4cd17a; } }
+
+#previewBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; margin: 0; box-shadow: 0 -6px 24px rgb(0 0 0 / 25%); padding: 10px 14px; display: flex; gap: 14px; align-items: center; justify-content: space-between;
+    background: #fff4cc; color: #3d2e00; border-top: 3px solid #e0a800; }
+#previewBar[hidden] { display: none; }
+#previewBar b { word-break: break-all; }
+#previewBar .pv-actions { display: flex; gap: 8px; flex: none; }
+#previewBar button { padding: 6px 12px; border-radius: 8px; border: 1px solid rgb(0 0 0 / 25%); background: #fff; color: #222; }
+@media (prefers-color-scheme: dark) { #previewBar { background: #3a2f00; color: #ffe8a0; border-top-color: #a07800; } #previewBar button { background: #222; color: #eee; } }

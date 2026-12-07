@@ -96,10 +96,20 @@
         <div class="preview"><span data-t="r.preview"></span>: <code id="rulePreview"></code></div>
         <div class="dlg-actions">
             <button value="cancel" data-t="r.cancel"></button>
+            <button id="ruleTest" value="test" data-t="r.test"></button>
             <button id="ruleCreate" value="create" class="primary" data-t="r.create"></button>
         </div>
     </form>
 </dialog>
+
+<div id="previewBar" hidden>
+    <div><b id="previewTitle"></b><br><span data-t="r.testHint"></span></div>
+    <div class="pv-actions">
+        <button id="previewSite" data-t="r.goSite"></button>
+        <button id="previewDiscard" data-t="r.discard"></button>
+        <button id="previewKeep" class="primary" data-t="r.keep"></button>
+    </div>
+</div>
 
 <div id="toast" hidden><span id="toastText"></span> <button id="toastAction"></button></div>
 
