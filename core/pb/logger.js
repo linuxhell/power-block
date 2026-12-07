@@ -1,5 +1,6 @@
-/*  Power Block - logger & site diagnosis UI. GPLv3. */
+/*  Power Block - Coletor (logger), rule creation, diagnosis. GPLv3. */
 
+import { initLang, langSelect, sigName, t } from './i18n.js';
 import { makeZip } from './zip.js';
 
 const webext = globalThis.browser?.runtime ? globalThis.browser : globalThis.chrome;
@@ -9,7 +10,16 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 const params = new URLSearchParams(location.search);
 const manifest = webext.runtime.getManifest();
 
-$('#flavor').textContent = `${/lite/i.test(manifest.name) || manifest.manifest_version === 3 ? 'Lite ' : ''}${manifest.version}`;
+await initLang();
+
+/******************************************************************************/
+// Static texts
+
+document.title = t('c.title');
+for ( const n of $$('[data-t]') ) { n.textContent = t(n.dataset.t); }
+for ( const n of $$('[data-t-placeholder]') ) { n.placeholder = t(n.dataset.tPlaceholder); }
+$('#flavor').textContent = `${manifest.manifest_version === 3 ? 'Lite ' : ''}${manifest.version}`;
+$('#langSlot').append(await langSelect(( ) => location.reload()));
 
 /******************************************************************************/
 // Views
@@ -17,186 +27,15 @@ $('#flavor').textContent = `${/lite/i.test(manifest.name) || manifest.manifest_v
 function showView(name) {
     for ( const b of $$('nav button') ) { b.classList.toggle('active', b.dataset.view === name); }
     for ( const v of $$('.view') ) { v.classList.toggle('active', v.id === `view-${name}`); }
-    if ( name === 'rules' ) { renderNeutralized(); }
+    if ( name === 'rules' ) { renderMyRules(); }
     if ( name === 'state' ) { renderState(); }
 }
 for ( const b of $$('nav button') ) { b.addEventListener('click', ( ) => showView(b.dataset.view)); }
 
 /******************************************************************************/
-// Tabs selectors
-
-const tabTitles = new Map();
-
-async function fillTabSelectors() {
-    const tabs = await webext.tabs.query({});
-    const want = parseInt(params.get('tab'), 10);
-    for ( const sel of [ $('#tabFilter'), $('#diagTab'), $('#stateTab') ] ) {
-        const keepAll = sel.id === 'tabFilter';
-        const current = sel.value;
-        sel.textContent = '';
-        if ( keepAll ) { sel.append(new Option('Todas as abas', 'all')); }
-        for ( const t of tabs ) {
-            if ( /^https?:/.test(t.url || '') === false ) { continue; }
-            tabTitles.set(t.id, t.title || t.url);
-            let host = '';
-            try { host = new URL(t.url).hostname; } catch { }
-            sel.append(new Option(`#${t.id} ${host} — ${(t.title || '').slice(0, 50)}`, `${t.id}`));
-        }
-        if ( current && Array.from(sel.options).some(o => o.value === current) ) {
-            sel.value = current;
-        } else if ( Number.isInteger(want) && Array.from(sel.options).some(o => o.value === `${want}`) ) {
-            sel.value = `${want}`;
-        }
-    }
-}
-
-/******************************************************************************/
-// Live log
-
-const entries = [];
-let paused = false;
-let filterRe = null;
-const MAX_ROWS = 3000;
-
-const fmtTime = t => {
-    const d = new Date(t);
-    return `${d.toLocaleTimeString('pt-BR', { hour12: false })}.${`${d.getMilliseconds()}`.padStart(3, '0')}`;
-};
-
-function levelLabel(e) {
-    if ( e.src === 'net' ) { return e.data?.status || e.level; }
-    return e.level;
-}
-
-function passes(e) {
-    const tabSel = $('#tabFilter').value;
-    if ( tabSel !== 'all' && `${e.tabId}` !== tabSel ) { return false; }
-    const srcBox = document.querySelector(`input[data-src="${e.src}"]`);
-    if ( srcBox && srcBox.checked === false ) { return false; }
-    const lv = $('#levelFilter').value;
-    if ( lv === 'important' && /^(debug|pending)$/.test(e.level) && e.src !== 'rule' ) { return false; }
-    if ( lv === 'block' && !(e.level === 'block' || e.level === 'redirect' || e.src === 'rule') ) { return false; }
-    if ( lv === 'alert' && e.level !== 'alert' ) { return false; }
-    if ( lv === 'error' && e.level !== 'error' && e.level !== 'warn' ) { return false; }
-    if ( filterRe ) {
-        const hay = `${e.msg} ${e.data ? JSON.stringify(e.data) : ''}`;
-        if ( filterRe.test(hay) === false ) { return false; }
-    }
-    return true;
-}
-
-function rowFor(e) {
-    const tr = document.createElement('tr');
-    tr.className = `lv-${e.level} src-${e.src}`;
-    const cells = [
-        fmtTime(e.t),
-        e.tabId !== undefined && e.tabId >= 0 ? `${e.tabId}` : '',
-        e.src,
-        levelLabel(e) + (e.data?.type ? ` · ${e.data.type}` : ''),
-    ];
-    for ( const c of cells ) {
-        const td = document.createElement('td');
-        td.textContent = c;
-        tr.append(td);
-    }
-    const td = document.createElement('td');
-    td.className = 'msg';
-    const main = document.createElement('div');
-    main.textContent = e.msg;
-    td.append(main);
-    const rule = e.data?.rule;
-    if ( rule ) {
-        const r = document.createElement('div');
-        r.className = 'rule';
-        r.textContent = `regra: ${rule}`;
-        td.append(r);
-    }
-    tr.append(td);
-    tr.addEventListener('click', ( ) => {
-        const next = tr.nextElementSibling;
-        if ( next?.classList.contains('details') ) { next.remove(); return; }
-        const d = document.createElement('tr');
-        d.className = 'details';
-        const dd = document.createElement('td');
-        dd.colSpan = 5;
-        const pre = document.createElement('pre');
-        pre.textContent = JSON.stringify(e, null, 2);
-        dd.append(pre);
-        d.append(dd);
-        tr.after(d);
-    });
-    return tr;
-}
-
-function renderAll() {
-    const tbody = $('#log tbody');
-    tbody.textContent = '';
-    const frag = document.createDocumentFragment();
-    const shown = entries.filter(passes).slice(-MAX_ROWS);
-    for ( const e of shown.reverse() ) { frag.append(rowFor(e)); }
-    tbody.append(frag);
-    $('#counter').textContent = `${shown.length} / ${entries.length} eventos`;
-}
-
-function addEntry(e) {
-    entries.push(e);
-    if ( entries.length > 20000 ) { entries.splice(0, 5000); }
-    if ( paused || passes(e) === false ) { return; }
-    const tbody = $('#log tbody');
-    tbody.prepend(rowFor(e));
-    while ( tbody.rows.length > MAX_ROWS ) { tbody.lastElementChild.remove(); }
-    $('#counter').textContent = `${tbody.rows.length} / ${entries.length} eventos`;
-}
-
-let port;
-function connect() {
-    port = webext.runtime.connect({ name: 'pb-logger' });
-    port.onMessage.addListener(msg => {
-        if ( msg.what === 'backlog' ) {
-            entries.length = 0;
-            entries.push(...msg.entries);
-            renderAll();
-        } else if ( msg.what === 'event' ) {
-            addEntry(msg.entry);
-        }
-    });
-    port.onDisconnect.addListener(( ) => setTimeout(connect, 1000));
-}
-connect();
-setInterval(( ) => { try { port.postMessage({ what: 'ping' }); } catch { } }, 20000);
-
-for ( const input of $$('.toolbar input[type=checkbox], #tabFilter, #levelFilter') ) {
-    input.addEventListener('change', renderAll);
-}
-$('#search').addEventListener('input', ev => {
-    const v = ev.target.value.trim();
-    filterRe = null;
-    if ( v ) {
-        const m = /^\/(.+)\/([a-z]*)$/.exec(v);
-        try { filterRe = m ? new RegExp(m[1], m[2] || 'i') : new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch { }
-    }
-    renderAll();
-});
-$('#pause').addEventListener('click', ev => {
-    paused = !paused;
-    ev.target.textContent = paused ? 'Continuar' : 'Pausar';
-    if ( !paused ) { renderAll(); }
-});
-$('#clear').addEventListener('click', async ( ) => {
-    await send({ what: 'pb:clearLog' });
-    entries.length = 0;
-    renderAll();
-});
-$('#export').addEventListener('click', ( ) => {
-    download(new Blob([ JSON.stringify(entries, null, 1) ], { type: 'application/json' }), `power-block-log-${stamp()}.json`);
-});
-
-if ( manifest.permissions?.includes('declarativeNetRequestFeedback') === false && manifest.manifest_version === 3 ) {
-    $('#netNote').textContent = 'Regras correspondentes só aparecem quando a extensão é carregada sem empacotar (modo desenvolvedor).';
-}
-
-/******************************************************************************/
 // Helpers
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function stamp() {
     const d = new Date();
@@ -213,15 +52,438 @@ function download(blob, name) {
     setTimeout(( ) => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
+const siteOf = host => host.replace(/^www\d?\./, '');
+const baseDomain = host => {
+    const p = host.split('.');
+    if ( p.length <= 2 ) { return host; }
+    const sld = p[p.length - 2];
+    if ( p[p.length - 1].length === 2 && /^(?:co|com|net|org|gov|edu|ac|or|ne)$/.test(sld) ) {
+        return p.slice(-3).join('.');
+    }
+    return p.slice(-2).join('.');
+};
+const fmtTime = ts => {
+    const d = new Date(ts);
+    return `${d.toLocaleTimeString(undefined, { hour12: false })}.${`${d.getMilliseconds()}`.padStart(3, '0')}`;
+};
 
-function waitTabComplete(tabId, timeout = 30000) {
-    return new Promise(resolve => {
-        const done = ( ) => { webext.tabs.onUpdated.removeListener(listener); clearTimeout(timer); resolve(); };
-        const listener = (id, info) => { if ( id === tabId && info.status === 'complete' ) { done(); } };
-        const timer = setTimeout(done, timeout);
-        webext.tabs.onUpdated.addListener(listener);
+let toastTimer;
+function toast(text, actionLabel, action) {
+    $('#toastText').textContent = text;
+    const b = $('#toastAction');
+    b.hidden = !actionLabel;
+    b.textContent = actionLabel || '';
+    b.onclick = ( ) => { action?.(); $('#toast').hidden = true; };
+    $('#toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(( ) => { $('#toast').hidden = true; }, 8000);
+}
+
+/******************************************************************************/
+// Tabs
+
+async function fillTabSelectors() {
+    const tabs = await webext.tabs.query({});
+    const want = parseInt(params.get('tab'), 10);
+    for ( const sel of [ $('#tabFilter'), $('#diagTab'), $('#stateTab') ] ) {
+        const keepAll = sel.id === 'tabFilter';
+        const current = sel.value;
+        sel.textContent = '';
+        if ( keepAll ) { sel.append(new Option(t('c.allTabs'), 'all')); }
+        for ( const tb of tabs ) {
+            if ( /^https?:/.test(tb.url || '') === false ) { continue; }
+            sel.append(new Option(`#${tb.id} ${hostOf(tb.url)} — ${(tb.title || '').slice(0, 50)}`, `${tb.id}`));
+        }
+        if ( current && Array.from(sel.options).some(o => o.value === current) ) {
+            sel.value = current;
+        } else if ( Number.isInteger(want) && Array.from(sel.options).some(o => o.value === `${want}`) ) {
+            sel.value = `${want}`;
+        }
+    }
+}
+
+/******************************************************************************/
+// My rules (cache used to show "Undo rule" on matching rows)
+
+let myRules = [];
+
+async function loadMyRules() {
+    myRules = await send({ what: 'pb:listRules' }) || [];
+}
+
+function rulesMatching(e) {
+    if ( e.src !== 'net' ) {
+        const sel = e.data?.selector;
+        return sel ? myRules.filter(r => r.kind === 'cosmetic' && r.selector === sel) : [];
+    }
+    const url = e.msg;
+    const host = hostOf(url);
+    const site = siteOf(hostOf(e.data?.initiator || ''));
+    const noQuery = url.split(/[?#]/)[0];
+    return myRules.filter(r => {
+        if ( r.kind === 'cosmetic' ) { return false; }
+        if ( r.url ) { return noQuery.startsWith(r.url); }
+        if ( !r.host || (host !== r.host && host.endsWith(`.${r.host}`) === false) ) { return false; }
+        if ( r.site && site && site !== r.site && site.endsWith(`.${r.site}`) === false ) { return false; }
+        if ( r.type && r.type !== e.data?.type ) { return false; }
+        return true;
     });
+}
+
+/******************************************************************************/
+// Collector
+
+const entries = [];
+let paused = false;
+let filterRe = null;
+const MAX_ROWS = 2000;
+
+function statusOf(e) {
+    if ( e.src === 'tab' ) { return 'pageload'; }
+    if ( e.src !== 'net' ) { return e.level; }
+    return e.data?.status || 'ok';
+}
+
+function passes(e) {
+    const tabSel = $('#tabFilter').value;
+    if ( tabSel !== 'all' && `${e.tabId}` !== tabSel ) { return false; }
+    const srcKey = e.src === 'tab' ? 'net' : e.src;
+    const box = document.querySelector(`input[data-src="${srcKey}"]`);
+    if ( box && box.checked === false ) { return false; }
+    if ( e.src === 'rule' ) { return false; }
+    const st = statusOf(e);
+    switch ( $('#showFilter').value ) {
+    case 'blocked': if ( st !== 'blocked' ) { return false; } break;
+    case 'allowed': if ( st !== 'allowed' ) { return false; } break;
+    case 'redirected': if ( st !== 'redirected' ) { return false; } break;
+    case 'scripts': if ( e.data?.type !== 'script' ) { return false; } break;
+    case 'frames': if ( e.data?.type !== 'sub_frame' && e.data?.type !== 'main_frame' ) { return false; } break;
+    case 'thirdparty': {
+        if ( e.src !== 'net' ) { return false; }
+        const a = baseDomain(hostOf(e.msg)), b = baseDomain(hostOf(e.data?.initiator || ''));
+        if ( !b || a === b ) { return false; }
+        break;
+    }
+    case 'alerts': if ( e.level !== 'alert' ) { return false; } break;
+    case 'errors': if ( e.level !== 'error' && e.level !== 'warn' && st !== 'error' ) { return false; } break;
+    default: break;
+    }
+    if ( filterRe ) {
+        const hay = `${e.msg} ${e.data?.rule?.text || ''} ${e.data?.type || ''}`;
+        if ( filterRe.test(hay) === false ) { return false; }
+    }
+    return true;
+}
+
+function urlNode(url) {
+    const span = document.createElement('span');
+    span.className = 'url';
+    try {
+        const u = new URL(url);
+        span.append(`${u.protocol}//`);
+        const b = document.createElement('b');
+        b.textContent = u.host;
+        span.append(b, `${u.pathname}${u.search}`.slice(0, 600));
+    } catch {
+        span.textContent = url;
+    }
+    return span;
+}
+
+function btn(label, act, extra = {}) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.dataset.act = act;
+    for ( const [ k, v ] of Object.entries(extra) ) { b.dataset[k] = v; }
+    return b;
+}
+
+function rowFor(e) {
+    const row = document.createElement('div');
+    const st = statusOf(e);
+    row.className = `row src-${e.src} st-${st} lv-${e.level}`;
+    row.dataset.id = e.id;
+    const line = document.createElement('div');
+    line.className = 'line';
+    const time = document.createElement('span');
+    time.className = 'time';
+    time.textContent = fmtTime(e.t);
+    const status = document.createElement('span');
+    status.className = 'status';
+    status.textContent = e.src === 'net' || e.src === 'tab' ? t(`c.status.${st}`) : t(`c.src.${e.src}`);
+    const type = document.createElement('span');
+    type.className = 'type';
+    type.textContent = e.data?.type || '';
+    line.append(time, status, type);
+    if ( e.src === 'net' || e.src === 'tab' ) {
+        line.append(urlNode(e.msg));
+    } else {
+        const m = document.createElement('span');
+        m.className = 'msg';
+        m.textContent = e.msg;
+        line.append(m);
+    }
+    row.append(line);
+
+    const sub = document.createElement('div');
+    sub.className = 'sub';
+    const rule = e.data?.rule;
+    if ( rule?.text ) {
+        const r = document.createElement('span');
+        r.className = 'rule';
+        r.textContent = `${t('c.d.rule')}: ${rule.text}${rule.list ? `  ·  ${rule.list}` : ''}`;
+        sub.append(r);
+    }
+    const acts = document.createElement('span');
+    acts.className = 'acts';
+    const canRule = (e.src === 'net' && /^https?:/.test(e.msg)) || Boolean(e.data?.selector);
+    if ( canRule ) { acts.append(btn(t('c.createRule'), 'create')); }
+    for ( const r of rulesMatching(e).slice(0, 2) ) {
+        acts.append(btn(`↶ ${t('c.undoRule')}: ${r.filter.slice(0, 60)}`, 'undo', { rule: r.id }));
+    }
+    acts.append(btn(t('c.details'), 'details'));
+    sub.append(acts);
+    row.append(sub);
+    return row;
+}
+
+function renderAll() {
+    const box = $('#rows');
+    box.textContent = '';
+    const shown = entries.filter(passes).slice(-MAX_ROWS);
+    const frag = document.createDocumentFragment();
+    for ( const e of shown.reverse() ) { frag.append(rowFor(e)); }
+    box.append(frag);
+    $('#counter').textContent = t('c.count', shown.length, entries.length);
+    $('#empty').hidden = shown.length !== 0;
+}
+
+function addEntry(e) {
+    entries.push(e);
+    if ( entries.length > 20000 ) { entries.splice(0, 5000); }
+    if ( paused || passes(e) === false ) { return; }
+    const box = $('#rows');
+    box.prepend(rowFor(e));
+    while ( box.childElementCount > MAX_ROWS ) { box.lastElementChild.remove(); }
+    $('#counter').textContent = t('c.count', box.childElementCount, entries.length);
+    $('#empty').hidden = true;
+}
+
+const entryById = id => entries.find(x => `${x.id}` === `${id}`);
+
+$('#rows').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-act]');
+    if ( b === null ) { return; }
+    const row = b.closest('.row');
+    const e = entryById(row.dataset.id);
+    if ( e === undefined ) { return; }
+    if ( b.dataset.act === 'details' ) { toggleDetails(row, e); }
+    if ( b.dataset.act === 'create' ) { openRuleDialog(e); }
+    if ( b.dataset.act === 'undo' ) {
+        await send({ what: 'pb:removeRule', id: b.dataset.rule });
+        await loadMyRules();
+        renderAll();
+        toast(t('r.removed'), t('r.reload'), ( ) => reloadTabOf(e));
+    }
+});
+
+function toggleDetails(row, e) {
+    const next = row.querySelector('.details');
+    if ( next ) { next.remove(); return; }
+    const d = document.createElement('div');
+    d.className = 'details';
+    const kv = (k, v) => {
+        if ( v === undefined || v === null || v === '' ) { return; }
+        const r = document.createElement('div');
+        const kk = document.createElement('b');
+        kk.textContent = `${k}: `;
+        const vv = document.createElement('span');
+        vv.textContent = typeof v === 'string' ? v : JSON.stringify(v);
+        r.append(kk, vv);
+        d.append(r);
+    };
+    kv(t('c.d.time'), new Date(e.t).toLocaleString());
+    kv(t('c.d.tab'), e.tabId >= 0 ? `#${e.tabId}` : '');
+    if ( e.src === 'net' || e.src === 'tab' ) {
+        kv(t('c.d.url'), e.msg);
+        kv(t('c.d.domain'), hostOf(e.msg));
+        kv(t('c.d.site'), e.data?.initiator);
+        kv(t('c.d.type'), e.data?.type);
+        kv(t('c.d.status'), `${t(`c.status.${statusOf(e)}`)}${e.data?.statusCode ? ` (${e.data.statusCode})` : ''}${e.data?.error ? ` — ${e.data.error}` : ''}`);
+        kv(t('c.d.rule'), e.data?.rule?.text);
+        kv(t('c.d.list'), e.data?.rule?.list);
+        kv('redirect', e.data?.redirectUrl);
+    } else {
+        kv(e.src, e.msg);
+        if ( e.data ) {
+            const pre = document.createElement('pre');
+            pre.textContent = JSON.stringify(e.data, null, 2).slice(0, 4000);
+            d.append(pre);
+        }
+    }
+    const copy = btn(t('c.copyUrl'), 'copy');
+    copy.addEventListener('click', async ev => {
+        ev.stopPropagation();
+        await navigator.clipboard.writeText(e.msg);
+        copy.textContent = t('c.copied');
+    });
+    d.append(copy);
+    row.append(d);
+}
+
+async function reloadTabOf(e) {
+    const id = e.tabId >= 0 ? e.tabId : parseInt($('#tabFilter').value, 10);
+    if ( Number.isInteger(id) ) { await webext.tabs.reload(id).catch(( ) => {}); }
+}
+
+/******************************************************************************/
+// Rule wizard: plain-language choices; the filter syntax is generated
+
+const UBO_TYPE = {
+    script: 'script', image: 'image', sub_frame: 'subdocument', xmlhttprequest: 'xhr',
+    stylesheet: 'stylesheet', media: 'media', font: 'font', other: 'other', ping: 'ping', websocket: 'websocket',
+};
+
+let dialogChoices = [];
+
+function ruleChoices(e) {
+    const out = [];
+    if ( e.data?.selector ) {
+        const site = siteOf(hostOf(e.data.url || '')) || siteOf(hostOf(e.msg));
+        const desc = t('r.opt.hideElement', '', site);
+        out.push({
+            key: 'hideElement', label: desc,
+            rule: { kind: 'cosmetic', filter: `${site}##${e.data.selector}`, selector: e.data.selector, site, desc: `${desc}: ${e.data.selector}` },
+        });
+        return out;
+    }
+    const url = e.msg;
+    const host = hostOf(url);
+    const site = siteOf(hostOf(e.data?.initiator || '')) || siteOf(host);
+    const type = e.data?.type;
+    const st = statusOf(e);
+    const typeLabel = t(`r.type.${type}`) !== `r.type.${type}` ? t(`r.type.${type}`) : type;
+    const allow = {
+        key: 'allowHostSite', label: t('r.opt.allowHostSite', host, site),
+        rule: { kind: 'allow', filter: `@@||${host}^$domain=${site}`, host, site, desc: t('r.opt.allowHostSite', host, site) },
+    };
+    if ( st === 'blocked' || st === 'redirected' ) { out.push(allow); }
+    out.push({
+        key: 'blockHostSite', label: t('r.opt.blockHostSite', host, site),
+        rule: { kind: 'block', filter: `||${host}^$domain=${site}`, host, site, desc: t('r.opt.blockHostSite', host, site) },
+    });
+    if ( UBO_TYPE[type] ) {
+        out.push({
+            key: 'blockTypeSite', label: t('r.opt.blockTypeSite', host, site, typeLabel),
+            rule: { kind: 'block', filter: `||${host}^$${UBO_TYPE[type]},domain=${site}`, host, site, type, desc: t('r.opt.blockTypeSite', host, site, typeLabel) },
+        });
+    }
+    out.push({
+        key: 'blockHostAll', label: t('r.opt.blockHostAll', host),
+        rule: { kind: 'block', filter: `||${host}^`, host, desc: t('r.opt.blockHostAll', host) },
+    });
+    const noQuery = url.split(/[?#]/)[0];
+    out.push({
+        key: 'blockUrl', label: t('r.opt.blockUrl'),
+        rule: { kind: 'block', filter: `|${noQuery}`, url: noQuery, desc: `${t('r.opt.blockUrl')}: ${noQuery.slice(0, 120)}` },
+    });
+    if ( st !== 'blocked' && st !== 'redirected' ) { out.push(allow); }
+    return out;
+}
+
+function openRuleDialog(e) {
+    dialogChoices = ruleChoices(e);
+    const dlg = $('#ruleDialog');
+    $('#ruleWhat').textContent = t('r.what', e.data?.selector || hostOf(e.msg) || e.msg);
+    const box = $('#ruleOptions');
+    box.textContent = '';
+    dialogChoices.forEach((c, i) => {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'ruleChoice';
+        radio.value = `${i}`;
+        radio.checked = i === 0;
+        radio.addEventListener('change', updatePreview);
+        label.append(radio, ` ${c.label}`);
+        box.append(label);
+    });
+    updatePreview();
+    dlg.dataset.entry = e.id;
+    dlg.showModal();
+}
+
+function selectedChoice() {
+    const r = document.querySelector('input[name="ruleChoice"]:checked');
+    return r ? dialogChoices[parseInt(r.value, 10)] : null;
+}
+
+function updatePreview() {
+    $('#rulePreview').textContent = selectedChoice()?.rule.filter || '';
+}
+
+$('#ruleDialog').addEventListener('close', async ( ) => {
+    const dlg = $('#ruleDialog');
+    if ( dlg.returnValue !== 'create' ) { return; }
+    const c = selectedChoice();
+    if ( c === null ) { return; }
+    const r = await send({ what: 'pb:addRule', rule: c.rule });
+    if ( r?.ok !== true ) { toast(t('p.failed')); return; }
+    await loadMyRules();
+    renderAll();
+    const e = entryById(dlg.dataset.entry);
+    toast(t('r.created'), t('r.reload'), ( ) => e && reloadTabOf(e));
+});
+
+/******************************************************************************/
+// Live connection
+
+let port;
+function connect() {
+    port = webext.runtime.connect({ name: 'pb-logger' });
+    port.onMessage.addListener(msg => {
+        if ( msg.what === 'backlog' ) {
+            entries.length = 0;
+            entries.push(...msg.entries);
+            renderAll();
+        } else if ( msg.what === 'event' ) {
+            addEntry(msg.entry);
+        }
+    });
+    port.onDisconnect.addListener(( ) => setTimeout(connect, 1000));
+}
+
+for ( const input of $$('.toolbar input[type=checkbox], #tabFilter, #showFilter') ) {
+    input.addEventListener('change', renderAll);
+}
+$('#search').addEventListener('input', ev => {
+    const v = ev.target.value.trim();
+    filterRe = null;
+    if ( v ) {
+        const m = /^\/(.+)\/([a-z]*)$/.exec(v);
+        try { filterRe = m ? new RegExp(m[1], m[2] || 'i') : new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch { }
+    }
+    renderAll();
+});
+$('#pause').addEventListener('click', ev => {
+    paused = !paused;
+    ev.target.textContent = paused ? t('c.resume') : t('c.pause');
+    if ( !paused ) { renderAll(); }
+});
+$('#clear').addEventListener('click', async ( ) => {
+    await send({ what: 'pb:clearLog' });
+    entries.length = 0;
+    renderAll();
+});
+$('#export').addEventListener('click', ( ) => {
+    download(new Blob([ JSON.stringify(entries, null, 1) ], { type: 'application/json' }), `power-block-coletor-${stamp()}.json`);
+});
+
+if ( manifest.manifest_version === 3 ) {
+    webext.management.getSelf().then(info => {
+        if ( info.installType !== 'development' ) { $('#netNote').textContent = t('c.noRuleInfo'); }
+    }).catch(( ) => {});
 }
 
 /******************************************************************************/
@@ -230,9 +492,7 @@ function waitTabComplete(tabId, timeout = 30000) {
 function pageSnapshot(includeHtml) {
     const MAX_HTML = 3 * 1024 * 1024;
     const scripts = Array.from(document.scripts).map(s => ({
-        src: s.src || null,
-        type: s.type || null,
-        async: s.async, defer: s.defer,
+        src: s.src || null, type: s.type || null, async: s.async, defer: s.defer,
         inlineLength: s.src ? 0 : (s.text || '').length,
         inlineHead: s.src ? null : (s.text || '').slice(0, 400),
         adblockMention: s.src ? null : /ad[\s_-]?block|adsbox|canRunAds|blockadblock|fuckadblock|detect/i.test(s.text || ''),
@@ -296,10 +556,9 @@ async function screenshot(tabId) {
     const target = await webext.tabs.get(tabId);
     await webext.tabs.update(tabId, { active: true });
     try { await webext.windows.update(target.windowId, { focused: true }); } catch { }
-    // wait until the site tab is really the visible one
     for ( let i = 0; i < 20; i++ ) {
-        const t = await webext.tabs.get(tabId);
-        if ( t.active && t.status === 'complete' ) { break; }
+        const tb = await webext.tabs.get(tabId);
+        if ( tb.active && tb.status === 'complete' ) { break; }
         await sleep(150);
     }
     await sleep(500);
@@ -316,7 +575,7 @@ async function screenshot(tabId) {
 }
 
 /******************************************************************************/
-// Automatic findings: the part that makes the report "surgical"
+// Automatic findings (RESUMO.md)
 
 function analyze(rec, snap, st, extState) {
     const ev = rec?.events || [];
@@ -324,7 +583,7 @@ function analyze(rec, snap, st, extState) {
     const net = ev.filter(e => e.src === 'net' && e.tabId === rec.tabId);
     const blocked = net.filter(e => e.data?.status === 'blocked');
     const redirected = net.filter(e => e.data?.status === 'redirected');
-    const rules = ev.filter(e => e.src === 'rule');
+    const ruled = net.filter(e => e.data?.rule);
     const page = ev.filter(e => e.src === 'page');
     const walls = page.filter(e => /^wall-visible/.test(e.msg));
     const baits = page.filter(e => /^bait-check/.test(e.msg));
@@ -334,71 +593,63 @@ function analyze(rec, snap, st, extState) {
     const resErr = page.filter(e => /^resource-error/.test(e.msg));
     const detections = st?.report?.detections || [];
 
-    out.push(`# Diagnóstico Power Block — ${rec.host}`);
-    out.push(`URL: ${rec.url}`);
-    out.push(`Gravação: ${new Date(rec.startedAt).toISOString()} (${Math.round((rec.stoppedAt - rec.startedAt) / 1000)} s)`);
-    out.push(`Versão: ${extState?.flavor} ${extState?.version} — ${extState?.userAgent || navigator.userAgent}`);
+    out.push(`# ${t('s.title', rec.host)}`);
+    out.push(t('s.url', rec.url));
+    out.push(t('s.rec', new Date(rec.startedAt).toISOString(), Math.round((rec.stoppedAt - rec.startedAt) / 1000)));
+    out.push(t('s.ver', `${extState?.flavor} ${extState?.version} — ${extState?.userAgent || navigator.userAgent}`));
     out.push('');
-    out.push('## Anti-adblock detectado');
-    if ( detections.length === 0 ) { out.push('- nenhum por assinatura'); }
+    out.push(`## ${t('s.detected')}`);
+    if ( detections.length === 0 ) { out.push(`- ${t('s.noneSig')}`); }
     for ( const d of detections ) {
-        out.push(`- **${d.name}** (${d.vendor}) — ${Math.round(d.score * 100)}%`);
+        out.push(`- **${sigName(d)}** (${d.vendor}) — ${Math.round(d.score * 100)}%`);
         for ( const e of d.evidence ) { out.push(`  - ${e.kind}: ${e.detail}`); }
     }
-    out.push(`- neutralizado: ${st?.neutralized ? `sim (${st.neutralized.names.join(', ')})` : 'não'}`);
-    out.push(`- scriptlets (+js) disponíveis: ${st?.scriptlets ? 'sim' : 'NÃO (scripts de usuário desativados)'}`);
+    out.push(`- ${t('s.neutralized', st?.neutralized ? `${t('s.yes')} (${st.neutralized.names.join(', ')})` : t('s.no'))}`);
+    out.push(`- ${t('s.scriptlets', st?.scriptlets ? t('s.yes') : t('s.noUS'))}`);
     out.push('');
-    out.push('## Achados');
+    out.push(`## ${t('s.findings')}`);
     const finding = s => out.push(`- ${s}`);
-    if ( walls.length ) {
-        finding(`Parede anti-adblock VISÍVEL (${walls.length}x). Primeira em +${walls[0].data?.t ?? '?'}ms: ${walls[0].msg.slice(0, 200)}`);
-    } else {
-        finding('Nenhuma parede anti-adblock visível durante a gravação.');
-    }
+    finding(walls.length ? t('s.wallSeen', walls.length, walls[0].data?.t ?? '?', walls[0].msg.slice(0, 200)) : t('s.noWall'));
     if ( baits.length ) {
-        finding(`O site checou ${baits.length} isca(s) escondida(s) pelos filtros — detecção por ISCA (cosmética). Ex.: ${baits[0].msg}`);
-        if ( baits[0].data?.stack ) { finding(`  origem: ${baits[0].data.stack}`); }
+        finding(t('s.bait', baits.length, baits[0].msg));
+        if ( baits[0].data?.stack ) { finding(t('s.origin', baits[0].data.stack)); }
     }
     const baitNet = blocked.filter(e => /ads?\.js|adsbygoogle|pagead|doubleclick|googlesyndication|prebid|advert/i.test(e.msg));
-    if ( baitNet.length ) {
-        finding(`${baitNet.length} requisição(ões)-isca bloqueada(s) — detecção por REDE provável. Ex.: ${baitNet[0].msg} (regra ${baitNet[0].data?.rule || '?'})`);
-    }
+    if ( baitNet.length ) { finding(t('s.baitNet', baitNet.length, baitNet[0].msg, baitNet[0].data?.rule?.text || '?')); }
     const resBait = resErr.filter(e => /ads?|bait|adsbygoogle|pagead/i.test(e.msg));
-    if ( resBait.length ) {
-        finding(`Página observou falha de carregamento de recurso de anúncio (onerror): ${resBait[0].msg}`);
-    }
-    if ( dialogs.length ) { finding(`Janelas alert/confirm: ${dialogs.map(d => d.msg).join(' | ').slice(0, 300)}`); }
-    if ( timers.length ) { finding(`Código anti-adblock executado via timer/eval/inline (${timers.length}). Ex.: ${timers[0].msg.slice(0, 300)}`); }
-    if ( errors.length ) { finding(`${errors.length} erro(s) JS/CSP na página. Ex.: ${errors[0].msg.slice(0, 200)}`); }
-    if ( page.some(e => /^page-locked/.test(e.msg)) ) { finding('Rolagem/cliques da página travados (overflow hidden / pointer-events none).'); }
-    if ( page.length === 0 ) { finding('ATENÇÃO: o gravador não registrou eventos (página não recarregou, CSP ou frame sem acesso).'); }
-    finding(`Rede: ${net.length} requisições, ${blocked.length} bloqueadas, ${redirected.length} redirecionadas, ${rules.length} regras DNR casadas.`);
-    if ( snap?.overlays?.length ) { finding(`Overlays fixos grandes no fim: ${snap.overlays.length} (ver page.json).`); }
+    if ( resBait.length ) { finding(t('s.resBait', resBait[0].msg)); }
+    if ( dialogs.length ) { finding(t('s.dialogs', dialogs.map(d => d.msg).join(' | ').slice(0, 300))); }
+    if ( timers.length ) { finding(t('s.timers', timers.length, timers[0].msg.slice(0, 300))); }
+    if ( errors.length ) { finding(t('s.errors', errors.length, errors[0].msg.slice(0, 200))); }
+    if ( page.some(e => /^page-locked/.test(e.msg)) ) { finding(t('s.locked')); }
+    if ( page.length === 0 ) { finding(t('s.noRec')); }
+    finding(t('s.net', net.length, blocked.length, redirected.length, ruled.length));
+    if ( snap?.overlays?.length ) { finding(t('s.overlays', snap.overlays.length)); }
     out.push('');
-    out.push('## Bloqueios (rede)');
+    out.push(`## ${t('s.blocks')}`);
     const seen = new Set();
     for ( const e of [ ...blocked, ...redirected ].slice(0, 200) ) {
         const k = e.msg.split('?')[0];
         if ( seen.has(k) ) { continue; }
         seen.add(k);
-        out.push(`- [${e.data?.status}] ${e.data?.type || ''} ${e.msg.slice(0, 200)}  ← ${e.data?.rule || 'regra ?'}`);
+        out.push(`- [${e.data?.status}] ${e.data?.type || ''} ${e.msg.slice(0, 200)}  ← ${e.data?.rule?.text || '?'}${e.data?.rule?.list ? ` (${e.data.rule.list})` : ''}`);
     }
     out.push('');
-    out.push('## Sugestão automática');
+    out.push(`## ${t('s.suggest')}`);
     if ( walls.length && !st?.neutralized ) {
-        out.push('- Clique em “Neutralizar” no popup e repita o diagnóstico (ou marque a 2ª gravação).');
+        out.push(`- ${t('s.sugNeutralize')}`);
     } else if ( walls.length && st?.neutralized ) {
-        out.push('- Neutralização não bastou: anexe este .zip ao relatório para uma regra/versão nova.');
-        if ( baits.length ) { out.push('- Detecção por isca: o defuser deveria mascarar; ver stack em events.jsonl.'); }
-        if ( baitNet.length ) { out.push(`- Considere exceção/redirect para ${baitNet[0].msg.split('?')[0]}`); }
+        out.push(`- ${t('s.sugAttach')}`);
+        if ( baits.length ) { out.push(`- ${t('s.sugBait')}`); }
+        if ( baitNet.length ) { out.push(`- ${t('s.sugException', baitNet[0].msg.split('?')[0])}`); }
     } else {
-        out.push('- Nada bloqueando a página nesta gravação.');
+        out.push(`- ${t('s.sugNothing')}`);
     }
     return out.join('\n');
 }
 
 /******************************************************************************/
-// Diagnosis flow
+// Diagnosis
 
 const steps = $('#diagSteps');
 const step = text => {
@@ -408,20 +659,29 @@ const step = text => {
     return li;
 };
 
+function waitTabComplete(tabId, timeout = 30000) {
+    return new Promise(resolve => {
+        const done = ( ) => { webext.tabs.onUpdated.removeListener(listener); clearTimeout(timer); resolve(); };
+        const listener = (id, info) => { if ( id === tabId && info.status === 'complete' ) { done(); } };
+        const timer = setTimeout(done, timeout);
+        webext.tabs.onUpdated.addListener(listener);
+    });
+}
+
 async function recordOnce(tabId, seconds, label) {
-    const s = step(`${label}: iniciando gravador…`);
+    const s = step(t('d.starting', label));
     const r = await send({ what: 'pb:recStart', tabId });
-    if ( r?.ok !== true ) { s.textContent += ` falhou (${r?.error || '?'})`; return null; }
-    s.textContent = `${label}: recarregando ${r.host}…`;
+    if ( r?.ok !== true ) { s.textContent = t('d.failed', label, r?.error || '?'); return null; }
+    s.textContent = t('d.reloading', label, r.host);
     await webext.tabs.reload(tabId, { bypassCache: true });
     await waitTabComplete(tabId);
     for ( let i = seconds; i > 0; i-- ) {
-        s.textContent = `${label}: gravando… ${i}s`;
+        s.textContent = t('d.recording', label, i);
         await sleep(1000);
     }
     await send({ what: 'pb:rescan', tabId });
     const rec = await send({ what: 'pb:recStop' });
-    s.textContent = `${label}: ${rec?.events?.length ?? 0} eventos gravados ✓`;
+    s.textContent = t('d.recorded', label, rec?.events?.length ?? 0);
     return rec;
 }
 
@@ -434,21 +694,20 @@ async function runDiagnosis() {
     $('#diagSummary').textContent = '';
     const files = [];
     try {
-        const rec = await recordOnce(tabId, seconds, 'Gravação 1');
+        const rec = await recordOnce(tabId, seconds, t('d.rec1'));
         if ( rec === null ) { return; }
         let st = await send({ what: 'pb:getTabState', tabId });
-        const s2 = step('Coletando página e estado interno…');
+        const s2 = step(t('d.collect'));
         const snap = await snapshot(tabId, $('#diagHtml').checked);
         const extState = await send({ what: 'pb:extState', tabId, hostname: st?.hostname });
         s2.textContent += ' ✓';
         let shot = null;
         if ( $('#diagShot').checked ) {
-            const s3 = step('Captura de tela…');
+            const s3 = step(t('d.shotStep'));
             shot = await screenshot(tabId).catch(( ) => null);
-            s3.textContent += shot ? ' ✓' : ' (indisponível)';
+            s3.textContent += shot ? ' ✓' : ` ${t('d.unavailable')}`;
         }
         const summary = analyze(rec, snap, st, extState);
-
         files.push({ name: 'RESUMO.md', data: summary });
         files.push({ name: 'events.jsonl', data: rec.events.map(e => JSON.stringify(e)).join('\n') });
         files.push({ name: 'tab-state.json', data: st });
@@ -460,11 +719,12 @@ async function runDiagnosis() {
         }
         if ( shot ) { files.push({ name: 'screenshot.png', data: shot }); }
         files.push({ name: 'meus-filtros.txt', data: extState?.myFilters || '' });
+        files.push({ name: 'minhas-regras.json', data: await send({ what: 'pb:listRules' }) });
 
         if ( $('#diagNeutral').checked && !st?.neutralized ) {
-            step('Aplicando neutralização para a 2ª gravação…');
+            step(t('d.applyN'));
             await send({ what: 'pb:neutralize', tabId });
-            const rec2 = await recordOnce(tabId, seconds, 'Gravação 2 (neutralizado)');
+            const rec2 = await recordOnce(tabId, seconds, t('d.rec2'));
             const st2 = await send({ what: 'pb:getTabState', tabId });
             if ( rec2 ) {
                 files.push({ name: 'neutralizado/RESUMO.md', data: analyze(rec2, null, st2, extState) });
@@ -473,27 +733,15 @@ async function runDiagnosis() {
             }
             st = st2;
         }
-
-        files.push({ name: 'LEIA-ME.txt', data: [
-            'Relatório de diagnóstico do Power Block.',
-            'Anexe este .zip em uma issue: https://github.com/linuxhell/power-block/issues/new',
-            '',
-            'RESUMO.md            achados automáticos (comece por aqui)',
-            'events.jsonl         todos os eventos: rede, regras, gravador da página, detector, defuser',
-            'tab-state.json       detecção de anti-adblock desta aba',
-            'extension-state.json configuração, listas ativas, regras dinâmicas, scripts registrados',
-            'page.json / .html    estrutura da página no fim da gravação',
-            'screenshot.png       como a página estava',
-        ].join('\n') });
-
-        const s4 = step('Gerando .zip…');
+        files.push({ name: 'LEIA-ME.txt', data: t('d.readme') });
+        const s4 = step(t('d.zip'));
         const zip = await makeZip(files);
         const host = (st?.host || 'site').replace(/[^\w.-]/g, '_');
         download(zip, `power-block-diagnostico-${host}-${stamp()}.zip`);
-        s4.textContent = `Arquivo gerado (${Math.round(zip.size / 1024)} KB) ✓`;
+        s4.textContent = t('d.done', Math.round(zip.size / 1024));
         $('#diagSummary').textContent = summary;
     } catch (e) {
-        step(`Erro: ${e?.stack || e}`);
+        step(t('d.error', e?.stack || e));
         await send({ what: 'pb:recStop' });
     } finally {
         $('#diagStart').disabled = false;
@@ -502,28 +750,52 @@ async function runDiagnosis() {
 $('#diagStart').addEventListener('click', runDiagnosis);
 
 /******************************************************************************/
+// My rules view
 
-async function renderNeutralized() {
-    const list = await send({ what: 'pb:listNeutralized' }) || [];
-    const tbody = $('#neutralTable tbody');
-    tbody.textContent = '';
-    if ( list.length === 0 ) {
-        const tr = tbody.insertRow();
-        const td = tr.insertCell();
+async function renderMyRules() {
+    await loadMyRules();
+    const tb = $('#rulesTable tbody');
+    tb.textContent = '';
+    if ( myRules.length === 0 ) {
+        const td = tb.insertRow().insertCell();
         td.colSpan = 4;
-        td.textContent = 'Nenhum site neutralizado.';
-        return;
+        td.textContent = t('mr.none');
+    }
+    for ( const r of myRules ) {
+        const tr = tb.insertRow();
+        tr.className = `rk-${r.kind || 'block'}`;
+        tr.insertCell().textContent = r.desc || '';
+        const code = document.createElement('code');
+        code.textContent = r.filter;
+        tr.insertCell().append(code);
+        tr.insertCell().textContent = r.ts ? new Date(r.ts).toLocaleString() : '';
+        const b = document.createElement('button');
+        b.textContent = t('mr.remove');
+        b.addEventListener('click', async ( ) => {
+            await send({ what: 'pb:removeRule', id: r.id });
+            await renderMyRules();
+            renderAll();
+        });
+        tr.insertCell().append(b);
+    }
+    const list = await send({ what: 'pb:listNeutralized' }) || [];
+    const tn = $('#neutralTable tbody');
+    tn.textContent = '';
+    if ( list.length === 0 ) {
+        const td = tn.insertRow().insertCell();
+        td.colSpan = 4;
+        td.textContent = t('mr.none');
     }
     for ( const n of list ) {
-        const tr = tbody.insertRow();
+        const tr = tn.insertRow();
         tr.insertCell().textContent = n.host;
         tr.insertCell().textContent = n.names.join(', ');
         tr.insertCell().textContent = n.since;
         const b = document.createElement('button');
-        b.textContent = 'Remover';
+        b.textContent = t('mr.remove');
         b.addEventListener('click', async ( ) => {
             await send({ what: 'pb:unneutralize', hostname: n.host });
-            renderNeutralized();
+            renderMyRules();
         });
         tr.insertCell().append(b);
     }
@@ -545,8 +817,10 @@ $('#stateTab').addEventListener('change', renderState);
 
 /******************************************************************************/
 
-fillTabSelectors().then(( ) => {
-    if ( params.get('diagnose') ) { showView('diag'); }
-});
+await fillTabSelectors();
+await loadMyRules();
+connect();
+setInterval(( ) => { try { port.postMessage({ what: 'ping' }); } catch { } }, 20000);
+if ( params.get('diagnose') ) { showView('diag'); }
 webext.tabs.onUpdated.addListener((id, info) => { if ( info.status === 'complete' ) { fillTabSelectors(); } });
 webext.tabs.onRemoved.addListener(fillTabSelectors);

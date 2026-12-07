@@ -20,13 +20,16 @@
 
 import './signatures.js';
 import { createUpdater } from './updater.js';
+import { initLang, sigName, t } from './i18n.js';
 
 const webext = globalThis.browser?.runtime ? globalThis.browser : globalThis.chrome;
 const sigs = globalThis.pbSignatures;
 
-const BLOCK_BEGIN = '! ▶ Power Block · neutralizar';
+// Markers are language-neutral (older builds wrote "neutralizar")
+const BLOCK_BEGIN = '! ▶ Power Block · neutralize';
 const BLOCK_END = '! ◀ Power Block';
-const BLOCK_RE = /^! ▶ Power Block · neutralizar · (.*?) · (\S+) · (.*)$/;
+const BLOCK_RE = /^! ▶ Power Block · neutraliz(?:e|ar) · (.*?) · (\S+) · (.*)$/;
+const RULE_RE = /^! ● Power Block · rule · (\S+) · (.*)$/;
 
 /******************************************************************************/
 
@@ -169,6 +172,7 @@ function pickerGuardMain(attr) {
 
 export function createCore(adapter) {
 
+    initLang();
     const updater = createUpdater({ flavor: adapter.flavor, store, logEvent });
 
     /**************************************************************************/
@@ -240,13 +244,13 @@ export function createCore(adapter) {
 
     async function neutralize(tabId) {
         const st = await getTab(tabId);
-        if ( st === null || !st.url ) { return { ok: false, error: 'Sem dados desta aba. Recarregue a página.' }; }
+        if ( st === null || !st.url ) { return { ok: false, error: t('b.noTab') }; }
         const host = normalizeHost(hostFromURL(st.url));
-        if ( host === '' ) { return { ok: false, error: 'Endereço inválido' }; }
+        if ( host === '' ) { return { ok: false, error: t('b.badUrl') }; }
         const report = st.report || { detections: [], walls: [] };
         const ids = report.detections.map(d => d.id);
         const names = report.detections.map(d => d.name);
-        if ( names.length === 0 ) { names.push('anti-adblock genérico'); }
+        if ( names.length === 0 ) { names.push('generic'); }
         const rules = buildRules(host, ids, report.walls, report.detections);
 
         // 1. "Meus filtros" block (network + scriptlets)
@@ -254,7 +258,7 @@ export function createCore(adapter) {
         const text = await adapter.getUserFiltersText() || '';
         const block = [
             `${BLOCK_BEGIN} · ${names.join(' + ')} · ${host} · ${nowStamp()}`,
-            '! Criado pelo botão "Neutralizar". Apague este bloco para desfazer.',
+            t('b.blockComment'),
             ...rules.network,
             ...rules.scriptlets,
             ...(adapter.cosmeticInUserFilters ? rules.cosmetic.map(c => `${host}##${c}`) : []),
@@ -274,7 +278,7 @@ export function createCore(adapter) {
         // 3. Defuser + cleanup engine
         await adapter.refreshInjections();
 
-        logEvent({ src: 'ext', level: 'info', tabId, msg: `Neutralizado: ${names.join(', ')} em ${host}`, data: rules });
+        logEvent({ src: 'ext', level: 'info', tabId, msg: t('b.neutralized', names.join(', '), host), data: rules });
         return { ok: true, host, rules, userScripts: await adapter.supportsScriptlets() };
     }
 
@@ -312,7 +316,7 @@ export function createCore(adapter) {
         delete meta[target];
         await store.set('pb.neutralizeMeta', meta);
         await adapter.refreshInjections();
-        logEvent({ src: 'ext', level: 'info', msg: `Neutralização removida: ${target}` });
+        logEvent({ src: 'ext', level: 'info', msg: t('b.unneutralized', target) });
         return { ok: true, host: target };
     }
 
@@ -373,49 +377,72 @@ export function createCore(adapter) {
     /**************************************************************************/
     // Logger: network observation only while someone is watching
 
+    // One row per request, like uBO's logger. Matched-rule info (Lite:
+    // onRuleMatchedDebug) arrives before the outcome and is attached to it.
     const pendingRules = new Map();
+    const requests = new Map();
     let netAttached = false;
 
     const netFilter = { urls: [ '<all_urls>' ] };
+    const reqInfo = d => {
+        const r = requests.get(d.requestId) || {};
+        return {
+            requestId: d.requestId, type: d.type, method: d.method || r.method,
+            initiator: d.initiator || d.originUrl || d.documentUrl || r.initiator,
+            frameId: d.frameId,
+        };
+    };
+    const ruleFor = async d => {
+        const p = pendingRules.get(d.requestId);
+        pendingRules.delete(d.requestId);
+        let rule = p ? await p : undefined;
+        if ( rule === undefined ) { rule = adapter.describeBlock?.(d); }
+        return rule;
+    };
+    const finish = async (d, status, extra = {}) => {
+        const info = reqInfo(d);
+        requests.delete(d.requestId);
+        const rule = await ruleFor(d);
+        if ( rule && rule.allow && status === 'ok' ) { status = 'allowed'; }
+        const level = status === 'blocked' ? 'block' : status === 'redirected' ? 'redirect'
+            : status === 'allowed' ? 'allow' : status === 'error' ? 'warn' : 'debug';
+        logEvent({ src: 'net', level, tabId: d.tabId, msg: d.url, data: { ...info, status, rule, ...extra } });
+    };
     const onBefore = d => {
         if ( d.tabId < 0 && !recording ) { return; }
-        logEvent({ src: 'net', level: 'debug', tabId: d.tabId, msg: d.url, data: {
-            requestId: d.requestId, type: d.type, method: d.method,
-            initiator: d.initiator || d.originUrl || d.documentUrl, frameId: d.frameId, status: 'pending',
-        } });
+        requests.set(d.requestId, { method: d.method, initiator: d.initiator || d.originUrl || d.documentUrl });
+        if ( requests.size > 5000 ) { requests.clear(); }
+        if ( d.type === 'main_frame' ) {
+            logEvent({ src: 'tab', level: 'pageload', tabId: d.tabId, msg: d.url, data: { type: 'main_frame', status: 'pageload' } });
+        }
     };
     const onError = d => {
+        if ( requests.has(d.requestId) === false && !pendingRules.has(d.requestId) ) { return; }
         const blocked = /BLOCKED_BY_CLIENT|NS_ERROR_ABORT|blocked/i.test(d.error || '');
-        let rule = pendingRules.get(d.requestId);
-        pendingRules.delete(d.requestId);
-        if ( rule === undefined && blocked ) { rule = adapter.describeBlock?.(d); }
-        logEvent({ src: 'net', level: blocked ? 'block' : 'warn', tabId: d.tabId, msg: d.url, data: {
-            requestId: d.requestId, type: d.type, status: blocked ? 'blocked' : 'error', error: d.error, rule,
-            initiator: d.initiator || d.originUrl || d.documentUrl,
-        } });
+        finish(d, blocked ? 'blocked' : 'error', { error: d.error });
     };
     const onRedirect = d => {
+        if ( requests.has(d.requestId) === false ) { return; }
         const internal = /^(?:chrome|moz)-extension:/.test(d.redirectUrl || '');
-        const rule = pendingRules.get(d.requestId) || (internal ? adapter.describeBlock?.(d) : undefined);
-        logEvent({ src: 'net', level: internal ? 'redirect' : 'debug', tabId: d.tabId, msg: d.url, data: {
-            requestId: d.requestId, type: d.type, status: internal ? 'redirected' : 'http-redirect',
-            redirectUrl: d.redirectUrl, rule,
-        } });
+        if ( internal === false ) { return; } // plain HTTP redirect: wait for final outcome
+        finish(d, 'redirected', { redirectUrl: d.redirectUrl });
     };
     const onCompleted = d => {
-        if ( d.statusCode < 400 && !recording ) { return; }
-        logEvent({ src: 'net', level: d.statusCode >= 400 ? 'warn' : 'debug', tabId: d.tabId, msg: d.url, data: {
-            requestId: d.requestId, type: d.type, status: d.statusCode, fromCache: d.fromCache,
-        } });
+        if ( requests.has(d.requestId) === false ) { return; }
+        finish(d, d.statusCode >= 400 ? 'error' : 'ok', { statusCode: d.statusCode, fromCache: d.fromCache });
     };
     const onRuleMatched = info => {
         const { request, rule } = info;
-        const desc = `${rule.rulesetId}/${rule.ruleId}`;
-        pendingRules.set(request.requestId, desc);
-        if ( pendingRules.size > 2000 ) { pendingRules.clear(); }
-        logEvent({ src: 'rule', level: 'rule', tabId: request.tabId, msg: request.url, data: {
-            rule: desc, rulesetId: rule.rulesetId, ruleId: rule.ruleId, type: request.type, requestId: request.requestId,
-        } });
+        const p = Promise.resolve(adapter.describeRule
+            ? adapter.describeRule(rule.rulesetId, rule.ruleId)
+            : { text: `${rule.rulesetId}/${rule.ruleId}` }
+        ).catch(( ) => ({ text: `${rule.rulesetId}/${rule.ruleId}` }));
+        pendingRules.set(request.requestId, p);
+        if ( pendingRules.size > 3000 ) { pendingRules.clear(); }
+        // requests handled entirely by DNR (no webRequest outcome, e.g. allow)
+        if ( requests.has(request.requestId) === false ) {
+            requests.set(request.requestId, { initiator: request.initiator });
+        }
     };
 
     function updateNetListeners() {
@@ -459,13 +486,80 @@ export function createCore(adapter) {
     /**************************************************************************/
     // Diagnosis recording
 
+    /**************************************************************************/
+    // "Minhas regras": rules created from the collector. Each one is two
+    // lines in "Meus filtros": a marker comment + the filter itself.
+
+    async function listRules() {
+        const text = await adapter.getUserFiltersText() || '';
+        const lines = text.split(/\r?\n/);
+        const meta = await store.get('pb.rules', {});
+        const out = [];
+        for ( let i = 0; i < lines.length - 1; i++ ) {
+            const m = RULE_RE.exec(lines[i]);
+            if ( m === null ) { continue; }
+            const id = m[1];
+            out.push({ id, desc: m[2], filter: lines[i + 1].trim(), ...(meta[id] || {}) });
+        }
+        // cosmetic rules kept by the adapter (Lite: per-site custom filters)
+        for ( const [ id, r ] of Object.entries(meta) ) {
+            if ( r.kind === 'cosmetic' && adapter.cosmeticInUserFilters !== true ) {
+                out.push({ id, ...r });
+            }
+        }
+        return out;
+    }
+
+    async function addRule(rule) {
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const entry = {
+            kind: rule.kind, filter: String(rule.filter || '').trim(), desc: String(rule.desc || '').replace(/[\r\n]+/g, ' ').slice(0, 200),
+            host: rule.host, site: rule.site, type: rule.type, url: rule.url, selector: rule.selector, allow: rule.kind === 'allow', ts: Date.now(),
+        };
+        if ( entry.filter === '' || /[\r\n]/.test(entry.filter) ) { return { ok: false }; }
+        const meta = await store.get('pb.rules', {});
+        if ( entry.kind === 'cosmetic' && adapter.cosmeticInUserFilters !== true ) {
+            await adapter.addCosmetic(entry.site, [ entry.selector ]);
+        } else {
+            const text = await adapter.getUserFiltersText() || '';
+            const block = `! ● Power Block · rule · ${id} · ${entry.desc}\n${entry.filter}`;
+            await adapter.setUserFiltersText(`${text.replace(/\s+$/, '')}${text.trim() ? '\n\n' : ''}${block}\n`);
+        }
+        meta[id] = entry;
+        await store.set('pb.rules', meta);
+        logEvent({ src: 'ext', level: 'info', msg: t('b.ruleAdded', entry.filter) });
+        return { ok: true, id, rule: entry };
+    }
+
+    async function removeRule(id) {
+        const meta = await store.get('pb.rules', {});
+        const entry = meta[id];
+        if ( entry?.kind === 'cosmetic' && adapter.cosmeticInUserFilters !== true ) {
+            await adapter.removeCosmetic(entry.site, [ entry.selector ]);
+        } else {
+            const text = await adapter.getUserFiltersText() || '';
+            const lines = text.split(/\r?\n/);
+            const out = [];
+            for ( let i = 0; i < lines.length; i++ ) {
+                const m = RULE_RE.exec(lines[i]);
+                if ( m && m[1] === id ) { i += 1; continue; }
+                out.push(lines[i]);
+            }
+            await adapter.setUserFiltersText(out.join('\n').replace(/\n{3,}/g, '\n\n'));
+        }
+        delete meta[id];
+        await store.set('pb.rules', meta);
+        logEvent({ src: 'ext', level: 'info', msg: t('b.ruleRemoved', entry?.filter || id) });
+        return { ok: true };
+    }
+
     async function recStart(tabId) {
         const tab = await webext.tabs.get(tabId);
         const host = normalizeHost(hostFromURL(tab.url));
         recording = { tabId, host, url: tab.url, startedAt: Date.now(), events: [], page: [] };
         updateNetListeners();
         await adapter.refreshInjections();
-        logEvent({ src: 'ext', level: 'info', tabId, msg: `Diagnóstico iniciado em ${host}` });
+        logEvent({ src: 'ext', level: 'info', tabId, msg: t('b.diagStart', host) });
         return { ok: true, host };
     }
 
@@ -491,10 +585,10 @@ export function createCore(adapter) {
         const strong = report.detections?.some(d => d.score >= 0.7);
         let title = 'Power Block';
         if ( active || strong ) {
-            const names = report.detections.map(d => d.name).join(', ') || 'anti-adblock';
+            const names = report.detections.map(d => sigName(d)).join(', ') || 'anti-adblock';
             title = neutralized
-                ? `Power Block — ${names}: neutralizado${active ? ' (parede ainda visível!)' : ''}`
-                : `Power Block — anti-adblock detectado: ${names}`;
+                ? t('b.titleNeutralized', names) + (active ? t('b.titleStillWall') : '')
+                : t('b.titleDetected', names);
             try {
                 await action.setBadgeBackgroundColor({ tabId, color: neutralized && !active ? '#2e7d32' : '#e3121b' });
             } catch { }
@@ -534,7 +628,7 @@ export function createCore(adapter) {
         if ( enabled ) { list.add(host); } else { list.delete(host); }
         await store.set('pb.rightClickHosts', [ ...list ]);
         await adapter.refreshInjections();
-        logEvent({ src: 'ext', level: 'info', msg: `Clique direito ${enabled ? 'restaurado' : 'normal'} em ${host}` });
+        logEvent({ src: 'ext', level: 'info', msg: t(enabled ? 'b.rcOn' : 'b.rcOff', host) });
         return { ok: true };
     }
 
@@ -571,8 +665,8 @@ export function createCore(adapter) {
         if ( report.detections.length || report.walls.length ) {
             logEvent({
                 src: 'detector', level: report.walls.length ? 'alert' : 'info', tabId,
-                msg: `${report.detections.map(d => `${d.name} (${Math.round(d.score * 100)}%)`).join(', ') || 'parede anti-adblock'}${report.walls.length ? ' — PAREDE VISÍVEL' : ''} [${report.reason}, ${report.scanMs}ms]`,
-                data: report,
+                msg: `${report.detections.map(d => `${sigName(d)} (${Math.round(d.score * 100)}%)`).join(', ') || t('b.wallGeneric')}${report.walls.length ? ` — ${t('b.wall')}` : ''} [${report.reason}, ${report.scanMs}ms]`,
+                data: { ...report, selector: report.walls?.[0]?.selector },
             });
         }
         updateActionHint(tabId, st);
@@ -585,7 +679,7 @@ export function createCore(adapter) {
         if ( st.events.length > 200 ) { st.events.splice(0, st.events.length - 200); }
         tabs.set(tabId, st);
         saveTab(tabId);
-        logEvent({ src: msg.source || 'content', level: 'info', tabId, msg: `${msg.kind}: ${msg.detail}`, data: { url: msg.url } });
+        logEvent({ src: msg.source || 'content', level: 'info', tabId, msg: `${msg.kind}: ${msg.detail}`, data: { url: msg.url, selector: msg.selector } });
     }
 
     function onRecEvents(msg, tabId, frameId) {
@@ -621,7 +715,7 @@ export function createCore(adapter) {
                     css: msg.css.slice(0, 20000),
                     origin: 'USER',
                 });
-                logEvent({ src: 'cleanup', level: 'info', tabId, msg: `CSS de usuário aplicado: ${msg.css.split('\n')[0].slice(0, 160)}` });
+                logEvent({ src: 'cleanup', level: 'info', tabId, msg: t('b.cssApplied', msg.css.split('\n')[0].slice(0, 160)) });
             } catch (e) {
                 logEvent({ src: 'ext', level: 'warn', tabId, msg: `hideCSS: ${e}` });
             }
@@ -670,6 +764,13 @@ export function createCore(adapter) {
             } catch (e) { return { error: String(e) }; }
         }
         case 'pb:openLogger': return openLogger(msg.tabId, msg.diagnose);
+        case 'pb:listRules': return listRules();
+        case 'pb:addRule': return addRule(msg.rule || {});
+        case 'pb:removeRule': return removeRule(msg.id);
+        case 'pb:langChanged':
+            await initLang();
+            adapter.onLangChanged?.();
+            return true;
         default: return;
         }
     }

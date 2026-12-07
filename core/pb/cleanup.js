@@ -50,7 +50,7 @@ function sweep(reason) {
         pbc.send({
             what: 'pb:event', source: 'cleanup', kind: 'wall-removed',
             detail: `${w.role} ${w.selector} ${w.text.slice(0, 120)}`,
-            url: location.href, reason,
+            url: location.href, reason, selector: w.selector,
         });
     }
     if ( hit || (count !== 0 && pbc.isScrollLocked()) ) {

@@ -10,13 +10,64 @@ import {
     setSandboxFilters,
 } from '/js/filter-manager.js';
 import { registerUserScripts, updateCompiledFilters } from '/js/compiled-filters.js';
-import { getEnabledRulesets, updateUserRules } from '/js/ruleset-manager.js';
+import { getEnabledRulesets, getRulesetDetails, updateUserRules } from '/js/ruleset-manager.js';
 import { getRegisteredContentScripts, registerContentScripts } from '/js/scripting-manager.js';
 import { supportsUserScripts } from '/js/ext.js';
 import { rulesetConfig } from '/js/config.js';
 import { getDefaultFilteringMode, getFilteringMode } from '/js/mode-manager.js';
 import { getConsoleOutput, getMatchedRules, isSideloaded } from '/js/debug.js';
 import { dnr } from '/js/ext-compat.js';
+
+// Human-readable text for a DNR rule (uBOL keeps no original filter text)
+export function ruleToText(rule) {
+    if ( rule instanceof Object === false ) { return '?'; }
+    const c = rule.condition || {};
+    const more = (list, n = 3) => list.length > n ? `${list.slice(0, n).join('|')}|…(+${list.length - n})` : list.join('|');
+    let s = c.regexFilter ? `/${c.regexFilter}/`
+        : c.urlFilter ? c.urlFilter
+        : c.requestDomains ? more(c.requestDomains.map(d => `||${d}^`))
+        : '*';
+    const opts = [];
+    if ( c.resourceTypes ) { opts.push(c.resourceTypes.join(',')); }
+    if ( c.excludedResourceTypes ) { opts.push(c.excludedResourceTypes.map(x => `~${x}`).join(',')); }
+    if ( c.domainType ) { opts.push(c.domainType === 'thirdParty' ? '3p' : '1p'); }
+    if ( c.initiatorDomains ) { opts.push(`domain=${more(c.initiatorDomains)}`); }
+    if ( c.excludedInitiatorDomains ) { opts.push(`domain=${more(c.excludedInitiatorDomains.map(d => `~${d}`))}`); }
+    const a = rule.action || {};
+    if ( a.type === 'allow' || a.type === 'allowAllRequests' ) { s = `@@${s}`; }
+    if ( a.type === 'redirect' ) {
+        const r = a.redirect || {};
+        opts.push(`redirect=${(r.extensionPath || r.url || (r.transform ? 'transform' : '…')).split('/').pop()}`);
+    }
+    if ( a.type === 'modifyHeaders' ) { opts.push('modifyHeaders'); }
+    if ( a.type === 'upgradeScheme' ) { opts.push('upgrade'); }
+    return opts.length ? `${s}$${opts.join(',')}` : s;
+}
+
+const rulesetCache = new Map();
+let rulesetNames = null;
+
+async function loadRuleset(id) {
+    if ( rulesetCache.has(id) ) { return rulesetCache.get(id); }
+    const p = (async ( ) => {
+        let rules = [];
+        if ( id === '_dynamic' ) {
+            rules = await dnr.getDynamicRules();
+        } else if ( id === '_session' ) {
+            rules = await dnr.getSessionRules();
+        } else {
+            const r = await fetch(`/rulesets/main/${id}.json`);
+            rules = await r.json();
+        }
+        const map = new Map();
+        for ( const rule of rules ) { map.set(rule.id, rule); }
+        return map;
+    })();
+    rulesetCache.set(id, p);
+    // dynamic rules change when the user creates rules: do not cache long
+    if ( id === '_dynamic' || id === '_session' ) { setTimeout(( ) => rulesetCache.delete(id), 3000); }
+    return p;
+}
 
 const broadcast = msg => chrome.runtime.sendMessage(msg).catch(( ) => {});
 
@@ -49,6 +100,26 @@ export const adapter = {
     // scripts are added through the hook patched into scripting-manager.js
     refreshInjections() {
         return registerContentScripts();
+    },
+
+    async describeRule(rulesetId, ruleId) {
+        if ( rulesetNames === null ) {
+            rulesetNames = new Map();
+            try {
+                for ( const d of (await getRulesetDetails()).values() ) { rulesetNames.set(d.id, d.name); }
+            } catch { }
+        }
+        const map = await loadRuleset(rulesetId);
+        const rule = map.get(ruleId);
+        const list = rulesetId === '_dynamic' ? 'Meus filtros / My filters'
+            : rulesetNames.get(rulesetId) || rulesetId;
+        const text = rule ? ruleToText(rule) : `${rulesetId}/${ruleId}`;
+        return { text, list, id: `${rulesetId}/${ruleId}`, allow: /^@@/.test(text), mine: rulesetId === '_dynamic' };
+    },
+
+    // Free the big ruleset JSON files when nobody looks at the collector
+    onLoggerStateChanged(active) {
+        if ( active === false ) { rulesetCache.clear(); }
     },
 
     supportsScriptlets() {

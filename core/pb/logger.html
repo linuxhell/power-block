@@ -1,87 +1,107 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Power Block — Log e diagnóstico</title>
+<title>Power Block</title>
 <link rel="icon" type="image/png" href="/img/icon_64.png">
 <link rel="stylesheet" href="logger.css">
 </head>
 <body>
 <header>
     <img src="/img/powerblock.svg" alt="" class="logo">
-    <h1>Power Block <span id="flavor"></span> — Log</h1>
+    <h1><span data-t="c.title"></span> <small id="flavor"></small></h1>
     <nav>
-        <button data-view="log" class="active">Log ao vivo</button>
-        <button data-view="diag">Diagnosticar site</button>
-        <button data-view="rules">Neutralizações</button>
-        <button data-view="state">Estado interno</button>
+        <button data-view="log" class="active" data-t="c.nav.collector"></button>
+        <button data-view="diag" data-t="c.nav.diag"></button>
+        <button data-view="rules" data-t="c.nav.rules"></button>
+        <button data-view="state" data-t="c.nav.state"></button>
     </nav>
+    <span id="langSlot"></span>
 </header>
 
 <section id="view-log" class="view active">
     <div class="toolbar">
-        <select id="tabFilter" title="Aba"><option value="all">Todas as abas</option></select>
-        <span class="chips">
-            <label><input type="checkbox" data-src="net" checked> rede</label>
-            <label><input type="checkbox" data-src="rule" checked> regras</label>
-            <label><input type="checkbox" data-src="detector" checked> detector</label>
-            <label><input type="checkbox" data-src="defuser" checked> defuser</label>
-            <label><input type="checkbox" data-src="cleanup" checked> limpeza</label>
-            <label><input type="checkbox" data-src="page" checked> página</label>
-            <label><input type="checkbox" data-src="ext" checked> extensão</label>
-        </span>
-        <select id="levelFilter" title="Nível">
-            <option value="all">tudo</option>
-            <option value="important" selected>bloqueios, alertas e erros</option>
-            <option value="block">só bloqueados/redirecionados</option>
-            <option value="alert">só alertas anti-adblock</option>
-            <option value="error">só erros</option>
+        <select id="tabFilter"></select>
+        <select id="showFilter">
+            <option value="all" data-t="c.show.all"></option>
+            <option value="blocked" data-t="c.show.blocked"></option>
+            <option value="allowed" data-t="c.show.allowed"></option>
+            <option value="redirected" data-t="c.show.redirected"></option>
+            <option value="scripts" data-t="c.show.scripts"></option>
+            <option value="frames" data-t="c.show.frames"></option>
+            <option value="thirdparty" data-t="c.show.thirdparty"></option>
+            <option value="alerts" data-t="c.show.alerts"></option>
+            <option value="errors" data-t="c.show.errors"></option>
         </select>
-        <input id="search" type="search" placeholder="filtrar (texto ou /regex/)">
-        <button id="pause">Pausar</button>
-        <button id="clear">Limpar</button>
-        <button id="export">Exportar JSON</button>
+        <span class="chips">
+            <label><input type="checkbox" data-src="net" checked> <span data-t="c.src.net"></span></label>
+            <label><input type="checkbox" data-src="detector" checked> <span data-t="c.src.detector"></span></label>
+            <label><input type="checkbox" data-src="defuser" checked> <span data-t="c.src.defuser"></span></label>
+            <label><input type="checkbox" data-src="cleanup" checked> <span data-t="c.src.cleanup"></span></label>
+            <label><input type="checkbox" data-src="page"> <span data-t="c.src.page"></span></label>
+            <label><input type="checkbox" data-src="ext" checked> <span data-t="c.src.ext"></span></label>
+        </span>
+        <input id="search" type="search" data-t-placeholder="c.filter">
+        <button id="pause" data-t="c.pause"></button>
+        <button id="clear" data-t="c.clear"></button>
+        <button id="export" data-t="c.export"></button>
         <span id="counter"></span>
     </div>
     <div id="netNote" class="note"></div>
-    <table id="log">
-        <thead><tr><th>hora</th><th>aba</th><th>fonte</th><th>tipo</th><th>evento</th></tr></thead>
-        <tbody></tbody>
-    </table>
+    <div id="rows"></div>
+    <div id="empty" class="note" data-t="c.empty"></div>
 </section>
 
 <section id="view-diag" class="view">
     <div class="diag-box">
-        <h2>Diagnóstico cirúrgico de um site</h2>
-        <p>O Power Block recarrega a página com um gravador que registra tudo o que importa para anti-adblock: requisições bloqueadas e qual regra bloqueou, iscas checadas, erros de script, timers e janelas de aviso, paredes que aparecem e o estado de todos os filtros. No fim, gera um arquivo <b>.zip</b> para você anexar ao relatório.</p>
-        <p class="warn">O .zip pode conter endereços e o HTML da página. Revise antes de compartilhar se o site tiver dados pessoais.</p>
+        <h2 data-t="d.h"></h2>
+        <p data-t="d.p1"></p>
+        <p class="warn" data-t="d.warn"></p>
         <p>
-            <label>Aba: <select id="diagTab"></select></label>
-            <label>Gravar por <input id="diagSeconds" type="number" min="5" max="90" value="30"> s</label>
+            <label><span data-t="d.tab"></span> <select id="diagTab"></select></label>
+            <label><span data-t="d.secs"></span> <input id="diagSeconds" type="number" min="5" max="90" value="30"> <span data-t="d.s"></span></label>
         </p>
         <p>
-            <label><input type="checkbox" id="diagShot" checked> captura de tela</label>
-            <label><input type="checkbox" id="diagHtml" checked> HTML da página</label>
-            <label><input type="checkbox" id="diagNeutral"> testar também com neutralização (2ª gravação)</label>
+            <label><input type="checkbox" id="diagShot" checked> <span data-t="d.shot"></span></label>
+            <label><input type="checkbox" id="diagHtml" checked> <span data-t="d.html"></span></label>
+            <label><input type="checkbox" id="diagNeutral"> <span data-t="d.neutral"></span></label>
         </p>
-        <p><button id="diagStart" class="primary">Iniciar diagnóstico</button></p>
+        <p><button id="diagStart" class="primary" data-t="d.start"></button></p>
         <ol id="diagSteps"></ol>
         <pre id="diagSummary"></pre>
     </div>
 </section>
 
 <section id="view-rules" class="view">
-    <h2>Sites neutralizados</h2>
-    <p>Cada neutralização é um bloco marcado em <b>Meus filtros</b> (painel → Meus filtros). Removê-lo aqui ou lá desfaz tudo.</p>
-    <table id="neutralTable"><thead><tr><th>site</th><th>anti-adblock</th><th>desde</th><th></th></tr></thead><tbody></tbody></table>
+    <h2 data-t="mr.title"></h2>
+    <p data-t="mr.intro"></p>
+    <h3 data-t="mr.rules"></h3>
+    <table id="rulesTable" class="grid"><thead><tr><th data-t="mr.col.desc"></th><th data-t="mr.col.rule"></th><th data-t="mr.col.since"></th><th></th></tr></thead><tbody></tbody></table>
+    <h3 data-t="mr.neutralized"></h3>
+    <table id="neutralTable" class="grid"><thead><tr><th data-t="mr.col.site"></th><th data-t="mr.col.what"></th><th data-t="mr.col.since"></th><th></th></tr></thead><tbody></tbody></table>
 </section>
 
 <section id="view-state" class="view">
-    <div class="toolbar"><select id="stateTab"></select><button id="stateRefresh">Atualizar</button></div>
+    <div class="toolbar"><select id="stateTab"></select><button id="stateRefresh">↻</button></div>
     <pre id="statePre"></pre>
 </section>
+
+<dialog id="ruleDialog">
+    <form method="dialog">
+        <h3 data-t="r.title"></h3>
+        <p id="ruleWhat" class="what"></p>
+        <div id="ruleOptions"></div>
+        <div class="preview"><span data-t="r.preview"></span>: <code id="rulePreview"></code></div>
+        <div class="dlg-actions">
+            <button value="cancel" data-t="r.cancel"></button>
+            <button id="ruleCreate" value="create" class="primary" data-t="r.create"></button>
+        </div>
+    </form>
+</dialog>
+
+<div id="toast" hidden><span id="toastText"></span> <button id="toastAction"></button></div>
 
 <script src="logger.js" type="module"></script>
 </body>

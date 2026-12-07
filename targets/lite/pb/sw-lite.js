@@ -5,6 +5,7 @@ import '/js/background.js';
 import { createCore } from './bg-core.js';
 import { adapter } from './adapter-lite.js';
 import { registerContentScripts } from '/js/scripting-manager.js';
+import { initLang, t } from './i18n.js';
 
 const core = createCore(adapter);
 
@@ -34,13 +35,15 @@ const PICKER_FILES = [
     '/js/scripting/picker.js',
 ];
 
-function setupMenus() {
+async function setupMenus() {
+    await initLang();
     chrome.contextMenus.removeAll(( ) => {
-        chrome.contextMenus.create({ id: 'pb-picker', title: 'Bloquear elemento… (Power Block)', contexts: [ 'all' ], documentUrlPatterns: [ 'http://*/*', 'https://*/*' ] });
-        chrome.contextMenus.create({ id: 'pb-zapper', title: 'Remover elemento temporariamente (zapper)', contexts: [ 'all' ], documentUrlPatterns: [ 'http://*/*', 'https://*/*' ] });
-        chrome.contextMenus.create({ id: 'pb-logger', title: 'Abrir log do Power Block', contexts: [ 'action', 'all' ] });
+        chrome.contextMenus.create({ id: 'pb-picker', title: t('m.picker'), contexts: [ 'all' ], documentUrlPatterns: [ 'http://*/*', 'https://*/*' ] });
+        chrome.contextMenus.create({ id: 'pb-zapper', title: t('m.zapper'), contexts: [ 'all' ], documentUrlPatterns: [ 'http://*/*', 'https://*/*' ] });
+        chrome.contextMenus.create({ id: 'pb-logger', title: t('m.collector'), contexts: [ 'action', 'all' ] });
     });
 }
+adapter.onLangChanged = setupMenus;
 chrome.runtime.onInstalled.addListener(setupMenus);
 chrome.runtime.onStartup.addListener(setupMenus);
 

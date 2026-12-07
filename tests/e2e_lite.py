@@ -54,7 +54,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     check('após neutralizar: parede não visível', not wall_visible, f'reasons={reasons2}')
     check('após neutralizar: rolagem liberada', page.evaluate('getComputedStyle(document.body).overflowY') != 'hidden')
     sandbox = ext.evaluate("chrome.storage.local.get('sandboxFilters').then(r => r.sandboxFilters || '')")
-    check('regra criada em Meus filtros', 'Power Block · neutralizar · AntiAdBlockCore' in sandbox and '· hostile.test ·' in sandbox, sandbox.split('\n')[0][:100] if sandbox else '')
+    check('regra criada em Meus filtros', 'Power Block · neutralize · AntiAdBlockCore' in sandbox and '· hostile.test ·' in sandbox, sandbox.split('\n')[0][:100] if sandbox else '')
     scripts = ext.evaluate("chrome.scripting.getRegisteredContentScripts().then(a => a.map(s => s.id))")
     check('defuser registrado', 'pb-defuser' in scripts and 'pb-cleanup' in scripts, ','.join(s for s in scripts if s.startswith('pb')))
     custom = ext.evaluate("chrome.storage.local.get('site.hostile.test').then(r => r['site.hostile.test'] || [])")
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     pop.reload()
     time.sleep(2)
     pop.screenshot(path=f'{OUT}/4-popup-neutralized.png')
-    check('popup mostra Neutralizado', 'Neutralizado' in pop.evaluate('document.querySelector("#pbPanel").innerText'))
+    check('popup mostra Neutralizado', 'Neutraliz' in pop.evaluate('document.querySelector("#pbPanel").innerText'))
 
     # ------------------------------------------------------------- 3. picker
     print('\n[3] seletor de elementos em página hostil')
@@ -229,7 +229,7 @@ with sync_playwright() as p:
     time.sleep(1)
     page.reload()
     time.sleep(4)
-    rows = lg.evaluate('document.querySelectorAll("#log tbody tr").length')
+    rows = lg.evaluate('document.querySelectorAll("#rows .row").length')
     check('log mostra eventos ao vivo', rows > 0, f'{rows} linhas')
     lg.screenshot(path=f'{OUT}/7-logger.png')
 
@@ -296,6 +296,78 @@ with sync_playwright() as p:
     p4.screenshot(path=f'{OUT}/9-shadow-after.png')
     check('parede escondida via CSS de usuário mesmo brigando', '-' not in top, f'top={top}')
     check('rolagem liberada mesmo com !important inline', scroll != 'hidden', scroll)
+
+    # ------------------------------------------------ 12. coletor + regras
+    print('\n[12] coletor: linhas, vermelho escuro, criar e desfazer regra')
+    lg.bring_to_front()
+    pc = ctx.new_page()
+    pc.goto('http://clean.test/clean.html')
+    time.sleep(2.5)
+    lg.bring_to_front()
+    time.sleep(0.5)
+    n_blocked = lg.evaluate('document.querySelectorAll("#rows .row.st-blocked").length')
+    check('coletor mostra linhas bloqueadas (vermelho escuro)', n_blocked > 0, f'{n_blocked} bloqueadas')
+    bg = lg.evaluate('(() => { const r = document.querySelector("#rows .row.st-blocked .status"); return r ? getComputedStyle(r).backgroundColor : null; })()')
+    check('chip "bloqueado" em vermelho escuro (#8b0000)', bg == 'rgb(139, 0, 0)', str(bg))
+    has_rule_text = lg.evaluate('!!document.querySelector("#rows .row.st-blocked .rule")')
+    check('linha bloqueada mostra a regra que bloqueou', has_rule_text)
+    sel = 'xpath=//div[contains(@class,"row")][.//b[text()="img.clean.test"]]'
+    lg.wait_for_selector(sel, timeout=5000)
+    lg.locator(sel).first.locator('button[data-act="create"]').click()
+    time.sleep(0.5)
+    preview = lg.evaluate('document.getElementById("rulePreview").textContent')
+    check('assistente gera a regra em linguagem simples (prévia)', preview == '||img.clean.test^$domain=clean.test', preview)
+    lg.click('#ruleCreate')
+    time.sleep(2.5)
+    sandbox = ext.evaluate("chrome.storage.local.get('sandboxFilters').then(r => r.sandboxFilters || '')")
+    check('regra aparece em Meus filtros', '||img.clean.test^$domain=clean.test' in sandbox)
+    rules = msg({'what': 'pb:listRules'})
+    check('regra aparece em Minhas regras', any(r['filter'] == '||img.clean.test^$domain=clean.test' for r in rules))
+    pc.reload()
+    time.sleep(2.5)
+    natural = pc.evaluate('document.getElementById("img").naturalWidth')
+    check('regra funciona (imagem bloqueada)', natural == 0, f'naturalWidth={natural}')
+    lg.bring_to_front()
+    time.sleep(0.5)
+    undo = lg.locator('xpath=//div[contains(@class,"row") and contains(@class,"st-blocked")][.//b[text()="img.clean.test"]]//button[@data-act="undo"]')
+    check('linha bloqueada pela regra tem botão "Desfazer regra"', undo.count() > 0)
+    lg.screenshot(path=f'{OUT}/11-coletor.png')
+    if undo.count():
+        undo.first.click()
+        time.sleep(2.5)
+    rules = msg({'what': 'pb:listRules'})
+    check('desfazer remove a regra', not any('img.clean.test' in r['filter'] for r in rules))
+    pc.reload()
+    time.sleep(2)
+    check('imagem volta a carregar', pc.evaluate('document.getElementById("img").naturalWidth') > 0)
+
+    # ------------------------------------------------------- 13. idiomas
+    print('\n[13] idiomas (pt-BR / en / zh-CN)')
+    for lang, needle, dash in [('zh_CN', '反广告拦截', None), ('en', 'Anti-adblock', None), ('pt_BR', 'Anti-adblock', None)]:
+        msg({'what': 'pb:langChanged'})
+        ext.evaluate("l => chrome.storage.local.set({'pb.lang': l}).then(() => localStorage.setItem('pb.lang', l))", lang)
+        pp = ctx.new_page()
+        pp.goto(f'chrome-extension://{ext_id}/popup.html?pbTab={tid}')
+        time.sleep(1.5)
+        txt = pp.evaluate('document.getElementById("pbPanel").innerText')
+        ui = pp.evaluate('document.querySelector("#filteringModeText label")?.textContent || ""')
+        check(f'popup em {lang}', needle.lower() in txt.lower(), txt.split('\n')[0][:60] + ' | uBOL: ' + ui[:40])
+        if lang == 'zh_CN':
+            pp.screenshot(path=f'{OUT}/12-popup-zh.png')
+            check('interface do uBO Lite também em chinês', any('\u4e00' <= ch <= '\u9fff' for ch in ui), ui)
+            dash = ctx.new_page()
+            dash.goto(f'chrome-extension://{ext_id}/dashboard.html')
+            time.sleep(1.5)
+            title = dash.title()
+            check('painel em chinês', any('\u4e00' <= ch <= '\u9fff' for ch in title + dash.evaluate('document.body.innerText.slice(0,300)')), title)
+            dash.screenshot(path=f'{OUT}/13-dashboard-zh.png')
+            lgz = ctx.new_page()
+            lgz.goto(f'chrome-extension://{ext_id}/pb/logger.html')
+            time.sleep(1)
+            check('coletor em chinês', '记录器' in lgz.evaluate('document.body.innerText'))
+            lgz.screenshot(path=f'{OUT}/14-coletor-zh.png')
+            lgz.close(); dash.close()
+        pp.close()
 
     # ----------------------------------------------------- 11. sw errors
     errs = msg({'what': 'pb:getLog', 'limit': 5000})

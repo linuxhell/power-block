@@ -73,7 +73,8 @@ export const adapter = {
             const snfe = µb.staticNetFilteringEngine;
             const r = snfe.matchRequest(fctxt);
             if ( r === 0 ) { return; }
-            return `${r === 1 ? 'block' : 'allow'}: ${snfe.toLogData().raw}`;
+            const raw = snfe.toLogData().raw;
+            return { text: raw, list: 'uBlock Origin', allow: r === 2 };
         } catch {
         }
     },

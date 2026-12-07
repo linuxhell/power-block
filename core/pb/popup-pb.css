@@ -38,7 +38,7 @@
 }
 .pb-btn.pb-primary { background: #e3121b; border-color: #b30d14; color: #fff; font-weight: 700; }
 .pb-btn.pb-primary:hover { background: #c40f17; }
-.pb-btn.pb-small { flex: 0; padding: 2px 8px; }
+.pb-btn.pb-small { flex: none; padding: 2px 8px; white-space: nowrap; }
 .pb-note { font-size: 12px; opacity: .85; }
 .pb-err { color: #e3121b; }
 .pb-evidence { font-size: 12px; }
@@ -56,3 +56,5 @@
 .pb-tool svg { width: 18px; height: 18px; fill: currentColor; }
 .pb-switch { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
 .pb-update { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 6px; background: rgb(21 101 192 / 14%); font-size: 12px; }
+.pb-langrow { display: flex; align-items: center; gap: 6px; font-size: 11px; opacity: .75; }
+.pb-langrow select { font: inherit; padding: 1px 4px; }

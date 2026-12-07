@@ -13,6 +13,8 @@
 
 *******************************************************************************/
 
+import { t } from './i18n.js';
+
 export const REPO = 'linuxhell/power-block';
 const CHECK_EVERY_MIN = 180;
 
@@ -58,7 +60,7 @@ export function createUpdater({ flavor, store, logEvent }) {
             const r = await fetch(webext.runtime.getURL('/manifest.json'), { cache: 'no-store' });
             const m = await r.json();
             if ( compareVersions(m.version, running) > 0 ) {
-                logEvent({ src: 'ext', level: 'info', msg: `Nova versão no disco (${m.version}); recarregando` });
+                logEvent({ src: 'ext', level: 'info', msg: t('u.disk', m.version) });
                 const st = await store.get('pb.update', {});
                 st.diskUpdater = true;
                 await store.set('pb.update', st);
@@ -107,7 +109,7 @@ export function createUpdater({ flavor, store, logEvent }) {
         }
         const state = await getState();
         if ( state.available ) {
-            logEvent({ src: 'ext', level: 'info', msg: `Atualização disponível: ${state.latest} (instalada: ${running})` });
+            logEvent({ src: 'ext', level: 'info', msg: t('u.found', state.latest, running) });
             if ( installType !== 'development' ) {
                 try { await webext.runtime.requestUpdateCheck(); } catch { }
             } else if ( await diskCheck() === false ) {
@@ -126,8 +128,8 @@ export function createUpdater({ flavor, store, logEvent }) {
             await webext.notifications.create('pb-update', {
                 type: 'basic',
                 iconUrl: webext.runtime.getURL('/img/icon_128.png'),
-                title: `Power Block ${state.latest} disponível`,
-                message: 'Clique para baixar. Com o atualizador instalado isso acontece sozinho.',
+                title: t('u.title', state.latest),
+                message: t('u.msg'),
             });
         } catch { }
     }
@@ -166,7 +168,7 @@ export function createUpdater({ flavor, store, logEvent }) {
         } catch { }
         try {
             webext.runtime.onUpdateAvailable?.addListener(details => {
-                logEvent({ src: 'ext', level: 'info', msg: `Atualização ${details.version} baixada; aplicando` });
+                logEvent({ src: 'ext', level: 'info', msg: t('u.applying', details.version) });
                 webext.runtime.reload();
             });
         } catch { }

@@ -103,6 +103,33 @@ function addCore(extraDir) {
     fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(outDir, 'LICENSE.txt'));
 }
 
+const KEEP_LOCALES = new Set([ 'en', 'pt_BR', 'zh_CN' ]);
+
+// Only the 3 supported languages are shipped (smaller, and consistent)
+function trimLocales() {
+    const locDir = path.join(outDir, '_locales');
+    for ( const loc of fs.readdirSync(locDir) ) {
+        if ( KEEP_LOCALES.has(loc) ) { continue; }
+        fs.rmSync(path.join(locDir, loc), { recursive: true, force: true });
+    }
+}
+
+// The upstream UI (uBO / uBOL) follows the language chosen in Power Block
+function patchI18n() {
+    patch(path.join(outDir, 'js/i18n.js'), 'i18n: follow Power Block language',
+        `const i18n =
+    self.browser instanceof Object &&
+    self.browser instanceof Element === false
+        ? self.browser.i18n
+        : self.chrome.i18n;`,
+        `import { wrapNativeI18n } from '/pb/i18n-ui.js';
+const i18n = wrapNativeI18n(
+    self.browser instanceof Object &&
+    self.browser instanceof Element === false
+        ? self.browser.i18n
+        : self.chrome.i18n);`);
+}
+
 function rebrandLocales(product) {
     const locDir = path.join(outDir, '_locales');
     for ( const loc of fs.readdirSync(locDir) ) {
@@ -186,7 +213,9 @@ function buildLite() {
         }
     });
 
+    trimLocales();
     rebrandLocales('Power Block Lite');
+    patchI18n();
 
     // uBOL re-registers ALL content scripts at once: give Power Block a seat
     patch(path.join(outDir, 'js/scripting-manager.js'), 'scripting-manager hook',
@@ -212,12 +241,15 @@ function buildLite() {
         `<div id="aboutNameVer" class="li"></div>
         <div class="liul">
             <div class="li"><b>Power Block Lite</b> — <a href="${HOMEPAGE}">${HOMEPAGE}</a></div>
-            <div class="li"><a href="pb/logger.html" target="_blank">Log e diagnóstico do Power Block</a> · <a href="${HOMEPAGE}/issues">Relatar problema</a></div>
-            <div class="li">Baseado no uBO Lite. Os créditos e a licença originais estão abaixo.</div>
+            <div class="li"><a href="pb/logger.html" target="_blank" data-pb-i18n="dash.tools">Power Block</a> · <a href="${HOMEPAGE}/issues" data-pb-i18n="dash.report">Issues</a></div>
+            <div class="li" data-pb-i18n="dash.based"></div>
         </div>`);
+    patch(dash, 'dashboard: language selector',
+        '<script src="js/dashboard.js" type="module"></script>',
+        '<script src="js/dashboard.js" type="module"></script>\n<script src="pb/lang-settings.js" type="module"></script>');
     patch(dash, 'dashboard nav logger link',
         '<button class="tabButton" type="button" data-pane="about" data-i18n="aboutPageName" tabindex="0"></button>',
-        '<button class="tabButton" type="button" data-pane="about" data-i18n="aboutPageName" tabindex="0"></button><!--\n     --><a class="pbLoggerLink" href="pb/logger.html" target="_blank" style="margin-inline-start:auto;align-self:center;padding:0 1em;color:#e3121b;font-weight:600;text-decoration:none">Log</a>');
+        '<button class="tabButton" type="button" data-pane="about" data-i18n="aboutPageName" tabindex="0"></button><!--\n     --><a class="pbLoggerLink" href="pb/logger.html" target="_blank" style="margin-inline-start:auto;align-self:center;padding:0 1em;color:#e3121b;font-weight:600;text-decoration:none" data-pb-i18n="p.collector">⦿</a>');
 
     // Picker hardening (filecatchers.com, fcportables.com & co.)
     const overlay = path.join(outDir, 'js/scripting/tool-overlay.js');
@@ -288,7 +320,11 @@ function buildFull() {
         m.commands['pb-open-logger'] = { description: 'Abrir o log/diagnóstico do Power Block' };
     });
 
+    trimLocales();
     rebrandLocales('Power Block');
+    patchI18n();
+    patch(path.join(outDir, 'settings.html'), 'settings: language selector',
+        '</body>', '<script src="pb/lang-settings.js" type="module"></script>\n</body>');
 
     patch(path.join(outDir, 'background.html'), 'background: Power Block core',
         '</body>', '<script src="pb/bg-full.js" type="module"></script>\n</body>');
