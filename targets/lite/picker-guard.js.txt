@@ -1,0 +1,32 @@
+    // Power Block: keep the picker alive on pages that fight injected UI
+    // (remove unknown nodes, hide them with CSS, stack overlays above them).
+    // The container lives in the browser "top layer" (popover) and is
+    // re-attached if the page removes or tampers with it.
+    pbGuard() {
+        if ( this.pbObserver ) { return; }
+        const hostAttr = `${this.secretAttr}h`;
+        const repair = ( ) => {
+            const c = this.frameContainer;
+            if ( Boolean(c) === false || self.ubolOverlay !== this ) { return; }
+            if ( c.isConnected === false ) {
+                document.documentElement.append(c);
+            }
+            if ( c.getAttribute('popover') !== 'manual' ) {
+                c.setAttribute('popover', 'manual');
+            }
+            if ( c.hasAttribute(hostAttr) === false ) {
+                c.setAttribute(hostAttr, '');
+            }
+            if ( c.hasAttribute('style') || c.hasAttribute('hidden') ) {
+                c.removeAttribute('style');
+                c.removeAttribute('hidden');
+            }
+            try {
+                if ( c.matches(':popover-open') === false ) { c.showPopover(); }
+            } catch {
+            }
+        };
+        this.pbObserver = new MutationObserver(repair);
+        this.pbObserver.observe(document.documentElement, { childList: true });
+        this.pbObserver.observe(this.frameContainer, { attributes: true });
+    },

@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""
+Power Block Lite - end-to-end test in a real Chromium.
+
+  python3 tests/e2e_lite.py <unpacked-extension-dir> [chrome-executable]
+
+Serves tests/pages on 127.0.0.1:8765 and maps fake hostnames to it, so the
+"hostile" pages behave like the real anti-adblock sites (random ids, bait,
+network bait, click-catchers, DOM-removal of injected UI, no right click).
+"""
+import http.server, os, socketserver, sys, threading, time, json, tempfile, shutil
+from playwright.sync_api import sync_playwright
+
+EXT = os.path.abspath(sys.argv[1])
+CHROME = sys.argv[2] if len(sys.argv) > 2 else None
+PAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pages')
+OUT = os.environ.get('PB_TEST_OUT', '/tmp/pb-test')
+os.makedirs(OUT, exist_ok=True)
+PORT = 8765
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw): super().__init__(*a, directory=PAGES, **kw)
+    def log_message(self, *a): pass
+
+socketserver.TCPServer.allow_reuse_address = True
+httpd = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), Handler)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+results = []
+def check(name, cond, detail=''):
+    results.append((name, bool(cond), detail))
+    print(('  PASS ' if cond else '  FAIL ') + name + (f'  [{detail}]' if detail else ''), flush=True)
+
+def wait_for(fn, timeout=10, step=0.25):
+    t = time.time()
+    while time.time() - t < timeout:
+        try:
+            v = fn()
+            if v: return v
+        except Exception:
+            pass
+        time.sleep(step)
+    return fn()
+
+profile = tempfile.mkdtemp(prefix='pb-prof-')
+with sync_playwright() as p:
+    ctx = p.chromium.launch_persistent_context(
+        profile,
+        executable_path=CHROME,
+        headless=True,
+        args=[
+            f'--disable-extensions-except={EXT}',
+            f'--load-extension={EXT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}',
+        ],
+        viewport={'width': 1280, 'height': 800},
+    )
+    sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker', timeout=20000)
+    ext_id = sw.url.split('/')[2]
+    print('extension id:', ext_id)
+    time.sleep(4)  # let uBOL finish first-run init (rulesets, content scripts)
+
+    ext = ctx.new_page()
+    ext.goto(f'chrome-extension://{ext_id}/pb/logger.html')
+    def msg(m):
+        return ext.evaluate('m => chrome.runtime.sendMessage(m)', m)
+    def tab_id(host):
+        return ext.evaluate("h => chrome.tabs.query({}).then(ts => (ts.find(t => (t.url||'').includes(h))||{}).id)", host)
+
+    # ---------------------------------------------------------------- 1. clean
+    print('\n[1] página limpa: sem falso positivo')
+    page = ctx.new_page()
+    page.goto('http://clean.test/clean.html')
+    time.sleep(3)
+    st = msg({'what': 'pb:getTabState', 'tabId': tab_id('clean.test')})
+    rep = st.get('report') or {}
+    check('detector rodou', rep != {}, json.dumps(rep)[:120])
+    check('nenhuma detecção na página limpa', len(rep.get('detections', [])) == 0 and len(rep.get('walls', [])) == 0)
+    page.close()
+
+    # ------------------------------------------------------------- 2. hostile
+    print('\n[2] página hostil (AntiAdBlockCore-like)')
+    page = ctx.new_page()
+    page.goto('http://hostile.test/hostile.html')
+    wait_for(lambda: page.evaluate('document.querySelector("[data-w]") !== null'), 8)
+    page.screenshot(path=f'{OUT}/1-hostile-before.png')
+    reasons = page.evaluate('window.__reasons')
+    check('anti-adblock da página detectou o bloqueador (esperado antes de neutralizar)', len(reasons) > 0, ','.join(reasons))
+    tid = tab_id('hostile.test')
+    st = wait_for(lambda: (lambda s: s if (s.get('report') or {}).get('walls') else None)(msg({'what': 'pb:getTabState', 'tabId': tid})), 12)
+    rep = st.get('report') or {}
+    names = [d['name'] for d in rep.get('detections', [])]
+    check('Power Block identificou AntiAdBlockCore', 'AntiAdBlockCore' in names, ', '.join(names))
+    check('Power Block viu a parede', len(rep.get('walls', [])) > 0, json.dumps(rep.get('walls'))[:160])
+
+    # popup rendering
+    pop = ctx.new_page()
+    pop.set_viewport_size({'width': 380, 'height': 640})
+    pop.goto(f'chrome-extension://{ext_id}/popup.html?pbTab={tid}')
+    wait_for(lambda: pop.evaluate('!!document.querySelector("#pbNeutralize")'), 6)
+    pop.screenshot(path=f'{OUT}/2-popup-detected.png')
+    check('popup mostra botão Neutralizar', pop.evaluate('!!document.querySelector("#pbNeutralize")'))
+    check('popup mostra o nome do anti-adblock', 'AntiAdBlockCore' in pop.evaluate('document.querySelector("#pbPanel").innerText'))
+
+    # neutralize (through the popup button, like a user)
+    pop.click('#pbNeutralize')
+    time.sleep(1)
+    page.bring_to_front()
+    wait_for(lambda: page.evaluate('document.readyState') == 'complete', 10)
+    time.sleep(4)
+    page.screenshot(path=f'{OUT}/3-hostile-after.png')
+    wall_visible = page.evaluate('''(() => { const w = document.querySelector('[data-w]'); if (!w) return false;
+        return getComputedStyle(w).display !== 'none'; })()''')
+    reasons2 = page.evaluate('window.__reasons')
+    check('após neutralizar: parede não visível', not wall_visible, f'reasons={reasons2}')
+    check('após neutralizar: rolagem liberada', page.evaluate('getComputedStyle(document.body).overflowY') != 'hidden')
+    sandbox = ext.evaluate("chrome.storage.local.get('sandboxFilters').then(r => r.sandboxFilters || '')")
+    check('regra criada em Meus filtros', 'Power Block · neutralizar · AntiAdBlockCore' in sandbox and '· hostile.test ·' in sandbox, sandbox.split('\n')[0][:100] if sandbox else '')
+    scripts = ext.evaluate("chrome.scripting.getRegisteredContentScripts().then(a => a.map(s => s.id))")
+    check('defuser registrado', 'pb-defuser' in scripts and 'pb-cleanup' in scripts, ','.join(s for s in scripts if s.startswith('pb')))
+    custom = ext.evaluate("chrome.storage.local.get('site.hostile.test').then(r => r['site.hostile.test'] || [])")
+    check('seletores cosméticos aparecem em Meus filtros (por site)', len(custom) > 0, ','.join(custom))
+
+    pop.reload()
+    time.sleep(2)
+    pop.screenshot(path=f'{OUT}/4-popup-neutralized.png')
+    check('popup mostra Neutralizado', 'Neutralizado' in pop.evaluate('document.querySelector("#pbPanel").innerText'))
+
+    # ------------------------------------------------------------- 3. picker
+    print('\n[3] seletor de elementos em página hostil')
+    page.bring_to_front()
+    page.evaluate('window.scrollTo(0,0)')
+    ext.evaluate(f"""chrome.scripting.executeScript({{ target: {{ tabId: {tid} }}, files: [
+        '/js/scripting/css-procedural-api.js', '/js/scripting/tool-overlay.js', '/js/scripting/picker.js' ] }})""")
+    time.sleep(2)
+    res = ext.evaluate(f"""chrome.scripting.executeScript({{ target: {{ tabId: {tid} }}, func: () => {{
+        const o = self.ubolOverlay;
+        if (!o) return {{ error: 'no overlay' }};
+        const c = o.frameContainer;
+        const out = {{ connected: !!(c && c.isConnected), open: !!(c && c.matches(':popover-open')) }};
+        const rTitle = document.getElementById('title').getBoundingClientRect();
+        const rPic = document.getElementById('pic').getBoundingClientRect();
+        const e1 = o.elementFromPoint(rTitle.x + 10, rTitle.y + rTitle.height / 2);
+        const e2 = o.elementFromPoint(rPic.x + 10, rPic.y + 10);
+        out.underCatcher = e1 && (e1.id || e1.localName);
+        out.pointerEventsNone = e2 && (e2.id || e2.localName);
+        // page tries to remove the picker UI
+        if (c) c.remove();
+        return out;
+    }} }}).then(r => r[0].result)""")
+    time.sleep(0.5)
+    res2 = ext.evaluate(f"""chrome.scripting.executeScript({{ target: {{ tabId: {tid} }}, func: () => {{
+        const c = self.ubolOverlay && self.ubolOverlay.frameContainer;
+        return {{ reattached: !!(c && c.isConnected), open: !!(c && c.matches(':popover-open')) }};
+    }} }}).then(r => r[0].result)""")
+    page.screenshot(path=f'{OUT}/5-picker.png')
+    check('picker aberto no top layer', res.get('connected') and res.get('open'), json.dumps(res))
+    check('picker atravessa click-catcher transparente', res.get('underCatcher') == 'title', str(res.get('underCatcher')))
+    check('picker seleciona elemento com pointer-events:none', res.get('pointerEventsNone') == 'pic', str(res.get('pointerEventsNone')))
+    check('picker volta se a página remover', res2.get('reattached') and res2.get('open'), json.dumps(res2))
+    page.keyboard.press('Escape')
+
+    # ------------------------------------------------------- 4. FuckAdBlock
+    print('\n[4] FuckAdBlock')
+    page2 = ctx.new_page()
+    page2.goto('http://fab.test/fab.html')
+    time.sleep(3)
+    tid2 = tab_id('fab.test')
+    fab_before = page2.evaluate('window.__fab')
+    st = msg({'what': 'pb:rescan', 'tabId': tid2})
+    names = [d['name'] for d in (st.get('report') or {}).get('detections', [])]
+    check('detecta FuckAdBlock embutido na página', 'FuckAdBlock' in names and fab_before == 'detected', f'{names} page={fab_before}')
+    r = msg({'what': 'pb:neutralize', 'tabId': tid2})
+    check('neutralize ok', r.get('ok'), json.dumps(r)[:200])
+    page2.reload()
+    time.sleep(3)
+    fab_after = page2.evaluate('window.__fab')
+    vis = page2.evaluate("(() => { const n = document.querySelector('.adblock-notice'); return !!n && getComputedStyle(n).display !== 'none'; })()")
+    check('FuckAdBlock neutralizado (sem parede)', fab_after == 'clean' and not vis, f'before={fab_before} after={fab_after} wallVisible={vis}')
+
+    # ------------------------------------------------------------ 5. undo
+    print('\n[5] desfazer')
+    r = msg({'what': 'pb:unneutralize', 'hostname': 'fab.test'})
+    sandbox = ext.evaluate("chrome.storage.local.get('sandboxFilters').then(r => r.sandboxFilters || '')")
+    check('bloco removido de Meus filtros', 'fab.test' not in sandbox and 'hostile.test' in sandbox)
+    scripts = ext.evaluate("chrome.scripting.getRegisteredContentScripts().then(a => a.flatMap(s => s.id === 'pb-defuser' ? s.matches : []))")
+    check('defuser não cobre mais fab.test', not any('fab.test' in m for m in scripts), ','.join(scripts))
+
+    # ------------------------------------------------------- 6. right click
+    print('\n[6] restaurar clique direito')
+    msg({'what': 'pb:setRightClick', 'hostname': 'hostile.test', 'enabled': True})
+    page.reload()
+    time.sleep(2)
+    prevented = page.evaluate("""(() => { const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+        document.getElementById('para').dispatchEvent(ev); return ev.defaultPrevented; })()""")
+    check('contextmenu não é mais bloqueado pela página', prevented is False)
+
+    # ---------------------------------------------------- 7. diagnosis zip
+    print('\n[7] diagnóstico .zip')
+    diag = ctx.new_page()
+    diag.goto(f'chrome-extension://{ext_id}/pb/logger.html?tab={tid}&diagnose=1')
+    time.sleep(1)
+    diag.select_option('#diagTab', str(tid))
+    diag.fill('#diagSeconds', '5')
+    with diag.expect_download(timeout=60000) as dl:
+        diag.click('#diagStart')
+    d = dl.value
+    zpath = f'{OUT}/{d.suggested_filename}'
+    d.save_as(zpath)
+    import zipfile
+    z = zipfile.ZipFile(zpath)
+    names = z.namelist()
+    check('zip gerado e válido', z.testzip() is None and 'RESUMO.md' in names and 'events.jsonl' in names, ','.join(names))
+    resumo = z.read('RESUMO.md').decode()
+    open(f'{OUT}/RESUMO.md', 'w').write(resumo)
+    ev = z.read('events.jsonl').decode()
+    check('gravador da página ativo', 'recorder-ready' in ev)
+    check('defuser registrou o que neutralizou', 'fetch-spoofed' in ev or 'error-to-load' in ev, '')
+    check('gravador registrou bloqueio de rede com regra', '"status":"blocked"' in ev)
+    diag.screenshot(path=f'{OUT}/6-diagnose.png', full_page=True)
+
+    # ------------------------------------------------------------- 8. logger
+    print('\n[8] log ao vivo')
+    lg = ctx.new_page()
+    lg.goto(f'chrome-extension://{ext_id}/pb/logger.html')
+    time.sleep(1)
+    page.reload()
+    time.sleep(4)
+    rows = lg.evaluate('document.querySelectorAll("#log tbody tr").length')
+    check('log mostra eventos ao vivo', rows > 0, f'{rows} linhas')
+    lg.screenshot(path=f'{OUT}/7-logger.png')
+
+    # ----------------------------------------------------- 9. sw errors
+    errs = msg({'what': 'pb:getLog', 'limit': 5000})
+    ext_errors = [e['msg'] for e in errs if e.get('src') == 'ext' and e.get('level') == 'error']
+    check('sem erros internos no service worker', len(ext_errors) == 0, ' | '.join(ext_errors)[:300])
+
+    ctx.close()
+
+shutil.rmtree(profile, ignore_errors=True)
+httpd.shutdown()
+failed = [r for r in results if not r[1]]
+print(f'\n{len(results) - len(failed)}/{len(results)} passaram')
+sys.exit(1 if failed else 0)

@@ -1,0 +1,58 @@
+/* Power Block - popup panel. GPLv3 */
+#pbPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: var(--popup-gap-thin, 7px) 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--surface-1, #f4f4f4);
+    font-size: var(--font-size-smaller, 13px);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+#pbPanel:empty { display: none; }
+#pbPanel.pb-busy { opacity: .55; pointer-events: none; }
+#pbPanel button { font: inherit; cursor: pointer; }
+.pb-card { display: flex; gap: 8px; align-items: flex-start; }
+.pb-icon svg { width: 26px; height: 26px; fill: currentColor; }
+.pb-ok .pb-icon { color: #2e7d32; }
+.pb-idle .pb-icon { color: #888; }
+.pb-warn .pb-icon { color: #e08a00; }
+.pb-alert .pb-icon { color: #e3121b; }
+.pb-done .pb-icon { color: #1565c0; }
+.pb-text { min-width: 0; }
+.pb-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .65; }
+.pb-title { font-weight: 600; word-break: break-word; }
+.pb-alert .pb-title { color: #e3121b; }
+.pb-sub { opacity: .8; }
+.pb-actions { display: flex; gap: 6px; }
+.pb-btn {
+    flex: 1;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid rgb(128 128 128 / 40%);
+    background: var(--surface-0, #fff);
+    color: var(--ink-1, #222);
+}
+.pb-btn.pb-primary { background: #e3121b; border-color: #b30d14; color: #fff; font-weight: 700; }
+.pb-btn.pb-primary:hover { background: #c40f17; }
+.pb-btn.pb-small { flex: 0; padding: 2px 8px; }
+.pb-note { font-size: 12px; opacity: .85; }
+.pb-err { color: #e3121b; }
+.pb-evidence { font-size: 12px; }
+.pb-evidence summary { cursor: pointer; opacity: .8; }
+.pb-ev-head { font-weight: 600; margin-top: 4px; }
+.pb-ev { font-family: monospace; font-size: 11px; word-break: break-all; opacity: .85; padding-left: 6px; }
+.pb-ev b { font-family: sans-serif; }
+.pb-tools { display: flex; gap: 4px; }
+.pb-tool {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-1, #222);
+    font-size: 11px !important;
+}
+.pb-tool:hover { background: var(--surface-2, #e6e6e6); }
+.pb-tool svg { width: 18px; height: 18px; fill: currentColor; }
+.pb-switch { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.pb-update { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 6px; background: rgb(21 101 192 / 14%); font-size: 12px; }

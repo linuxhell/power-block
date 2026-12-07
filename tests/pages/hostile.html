@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="antiadblockcore-verification" content="test-1234">
+<title>Página hostil de teste (estilo filecatchers / fcportables)</title>
+<style>
+  /* hide anything injected directly under <html> (kills naive picker UIs) */
+  html > div, html > iframe { display: none !important; }
+  body { font-family: sans-serif; margin: 0; }
+  .content { padding: 24px; }
+  #pic { pointer-events: none; width: 200px; height: 80px; background: #39f; display: block; }
+  .ad-banner { height: 90px; background: #eee; }
+</style>
+</head>
+<body>
+<div class="content">
+  <h1 id="title">Download FooApp Portable 1.2.3</h1>
+  <p id="para">Texto do post. Este parágrafo deve poder ser selecionado pelo picker.</p>
+  <div id="pic">imagem protegida (pointer-events:none)</div>
+  <div style="height:1500px"></div>
+</div>
+<div class="adsbox ad-banner" id="ad-top">AD</div>
+
+<!-- transparent full-page click-catcher (popunder style) -->
+<a id="catcher" href="#" style="position:fixed;inset:0;opacity:0;z-index:2147483646"></a>
+
+<script>
+// Disable right click like many download sites
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => e.preventDefault());
+
+// Remove foreign nodes appended to <html>
+window.__removed = 0;
+new MutationObserver(records => {
+  for ( const r of records ) for ( const n of r.addedNodes ) {
+    if ( n.nodeType === 1 && n.parentNode === document.documentElement && n.nodeName !== 'HEAD' && n.nodeName !== 'BODY' ) {
+      n.remove(); window.__removed++;
+    }
+  }
+}).observe(document.documentElement, { childList: true });
+
+// AntiAdBlockCore-like multi-vector detector (random ids every load)
+(function() {
+  const rnd = () => Math.random().toString(36).slice(2, 9);
+  window.__reasons = [];
+  function wall(reason) {
+    window.__reasons.push(reason);
+    if ( document.querySelector('[data-w]') ) return;
+    const bg = document.createElement('div');
+    bg.setAttribute('data-w', '1');
+    bg.id = 'x' + rnd();
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999998';
+    const box = document.createElement('div');
+    box.id = 'y' + rnd();
+    box.className = 'm' + rnd();
+    box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:60vw;height:50vh;background:#fff;z-index:999999;padding:30px;font-size:22px';
+    box.innerHTML = '<h2>Bloqueador de anúncios detectado!</h2><p>Desative seu bloqueador de anúncios para continuar acessando o site.</p>';
+    document.body.append(bg, box);
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+  }
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      // vector 1: bait element
+      const bait = document.createElement('div');
+      bait.className = 'adsbox pub_300x250 textads banner-ads';
+      bait.style.cssText = 'width:1px;height:1px;position:absolute;left:-1000px';
+      document.body.append(bait);
+      setTimeout(() => {
+        if ( bait.offsetHeight === 0 || getComputedStyle(bait).display === 'none' ) wall('bait');
+        bait.remove();
+      }, 50);
+      // vector 2: existing ad slot hidden
+      if ( document.getElementById('ad-top').offsetHeight === 0 ) wall('slot');
+      // vector 3: network bait
+      fetch('https://adservice.google.com/adsid/integrator.js?domain=hostile.test', { method: 'HEAD', mode: 'no-cors' })
+        .catch(() => wall('network'));
+      // vector 4: bait script onerror
+      const s = document.createElement('script');
+      s.src = 'https://static.criteo.net/js/ld/publishertag.js';
+      s.onerror = () => wall('script-error');
+      document.head.append(s);
+      // vector 5: the vendor loader itself failing to load = adblock
+      const l = document.createElement('script');
+      l.src = 'https://cdn.antiadblockcore.com/loader.js?site=test-1234';
+      l.onerror = () => wall('vendor-blocked');
+      document.head.append(l);
+    }, 1500);
+  });
+})();
+</script>
+</body>
+</html>

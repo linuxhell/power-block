@@ -1,0 +1,53 @@
+// Power Block: hit-testing that sees through transparent click-catchers and
+// selects elements protected with `pointer-events: none`.
+const pbHitTest = (x, y) => {
+    const root = document.documentElement;
+    const pAttr = `${pickerUniqueId}p`;
+    root.setAttribute(pAttr, '');
+    let stack = [];
+    try { stack = document.elementsFromPoint(x, y); } catch { }
+    root.removeAttribute(pAttr);
+    const vw = self.innerWidth, vh = self.innerHeight;
+    const isClickCatcher = elem => {
+        const r = elem.getBoundingClientRect();
+        if ( r.width < vw * 0.85 || r.height < vh * 0.85 ) { return false; }
+        const s = getComputedStyle(elem);
+        if ( parseFloat(s.opacity) < 0.1 ) { return true; }
+        const transparent = /^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) &&
+            s.backgroundImage === 'none';
+        if ( transparent === false ) { return false; }
+        if ( elem.querySelector('img,video,iframe,canvas,svg,picture') !== null ) { return false; }
+        return (elem.innerText || '').trim() === '';
+    };
+    for ( const elem of stack ) {
+        if ( elem === pickerFrame || elem === pickerContainer ) { continue; }
+        if ( elem.hasAttribute(pickerUniqueId) || elem.hasAttribute(`${pickerUniqueId}h`) ) { continue; }
+        if ( elem === document.body || elem === root ) { return elem; }
+        if ( isClickCatcher(elem) ) { continue; }
+        return elem;
+    }
+    return null;
+};
+
+// Power Block: keep the picker alive on pages that remove/hide injected UI.
+let pbObserver = null;
+const pbGuard = ( ) => {
+    if ( pbObserver !== null || pickerContainer === null ) { return; }
+    const hostAttr = `${pickerUniqueId}h`;
+    const repair = ( ) => {
+        const c = pickerContainer;
+        if ( c === null ) { return; }
+        if ( c.isConnected === false ) { document.documentElement.append(c); }
+        if ( c.getAttribute('popover') !== 'manual' ) { c.setAttribute('popover', 'manual'); }
+        if ( c.hasAttribute(hostAttr) === false ) { c.setAttribute(hostAttr, ''); }
+        if ( c.hasAttribute('style') || c.hasAttribute('hidden') ) {
+            c.removeAttribute('style');
+            c.removeAttribute('hidden');
+        }
+        try { if ( c.matches(':popover-open') === false ) { c.showPopover(); } } catch { }
+    };
+    pbObserver = new MutationObserver(repair);
+    pbObserver.observe(document.documentElement, { childList: true });
+    pbObserver.observe(pickerContainer, { attributes: true });
+};
+

@@ -1,0 +1,177 @@
+/*******************************************************************************
+
+    Power Block - self-update
+    Copyright (C) 2026-present Power Block contributors
+    License: GPLv3
+
+    Three install modes, all covered:
+      - "normal"/"admin" (CRX via policy, signed XPI): the browser updates
+        through `update_url`; we just ask it to check now.
+      - "development" (loaded unpacked) + updater script: the script replaces
+        the files on disk; we notice the newer manifest and reload ourselves.
+      - "development" without script: notification + one-click download.
+
+*******************************************************************************/
+
+export const REPO = 'linuxhell/power-block';
+const CHECK_EVERY_MIN = 180;
+
+const webext = globalThis.browser?.runtime ? globalThis.browser : globalThis.chrome;
+
+export function compareVersions(a = '', b = '') {
+    const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+    const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+    for ( let i = 0; i < Math.max(pa.length, pb.length); i++ ) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if ( d !== 0 ) { return d > 0 ? 1 : -1; }
+    }
+    return 0;
+}
+
+export function createUpdater({ flavor, store, logEvent }) {
+    const running = webext.runtime.getManifest().version;
+    let installType = 'unknown';
+    const ready = (async ( ) => {
+        try { installType = (await webext.management.getSelf()).installType; } catch { }
+    })();
+
+    async function getState() {
+        await ready;
+        const st = await store.get('pb.update', {});
+        return {
+            running,
+            installType,
+            latest: st.latest || null,
+            available: st.latest ? compareVersions(st.latest, running) > 0 : false,
+            url: st.url || `https://github.com/${REPO}/releases`,
+            asset: st.asset || null,
+            checkedAt: st.checkedAt || 0,
+            error: st.error || null,
+            auto: installType !== 'development' || st.diskUpdater === true,
+        };
+    }
+
+    async function diskCheck() {
+        await ready;
+        if ( installType !== 'development' ) { return false; }
+        try {
+            const r = await fetch(webext.runtime.getURL('/manifest.json'), { cache: 'no-store' });
+            const m = await r.json();
+            if ( compareVersions(m.version, running) > 0 ) {
+                logEvent({ src: 'ext', level: 'info', msg: `Nova versão no disco (${m.version}); recarregando` });
+                const st = await store.get('pb.update', {});
+                st.diskUpdater = true;
+                await store.set('pb.update', st);
+                setTimeout(( ) => webext.runtime.reload(), 500);
+                return true;
+            }
+        } catch { }
+        return false;
+    }
+
+    async function check(force = false) {
+        await ready;
+        const st = await store.get('pb.update', {});
+        if ( !force && st.checkedAt && Date.now() - st.checkedAt < CHECK_EVERY_MIN * 60000 / 2 ) {
+            return getState();
+        }
+        try {
+            const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+                cache: 'no-store',
+                headers: { Accept: 'application/vnd.github+json' },
+            });
+            if ( r.ok === false ) { throw new Error(`HTTP ${r.status}`); }
+            const releases = await r.json();
+            let best = null;
+            for ( const rel of releases ) {
+                if ( rel.draft || rel.prerelease ) { continue; }
+                const m = new RegExp(`^${flavor}-v(.+)$`).exec(rel.tag_name || '');
+                if ( m === null ) { continue; }
+                if ( best === null || compareVersions(m[1], best.version) > 0 ) {
+                    best = { version: m[1], rel };
+                }
+            }
+            st.checkedAt = Date.now();
+            st.error = null;
+            if ( best ) {
+                st.latest = best.version;
+                st.url = best.rel.html_url;
+                const asset = (best.rel.assets || []).find(a => /\.zip$/.test(a.name) && a.name.includes(flavor));
+                st.asset = asset ? asset.browser_download_url : null;
+            }
+            await store.set('pb.update', st);
+        } catch (e) {
+            st.checkedAt = Date.now();
+            st.error = String(e);
+            await store.set('pb.update', st);
+        }
+        const state = await getState();
+        if ( state.available ) {
+            logEvent({ src: 'ext', level: 'info', msg: `Atualização disponível: ${state.latest} (instalada: ${running})` });
+            if ( installType !== 'development' ) {
+                try { await webext.runtime.requestUpdateCheck(); } catch { }
+            } else if ( await diskCheck() === false ) {
+                notify(state);
+            }
+        }
+        return state;
+    }
+
+    async function notify(state) {
+        const st = await store.get('pb.update', {});
+        if ( st.notified === state.latest ) { return; }
+        st.notified = state.latest;
+        await store.set('pb.update', st);
+        try {
+            await webext.notifications.create('pb-update', {
+                type: 'basic',
+                iconUrl: webext.runtime.getURL('/img/icon_128.png'),
+                title: `Power Block ${state.latest} disponível`,
+                message: 'Clique para baixar. Com o atualizador instalado isso acontece sozinho.',
+            });
+        } catch { }
+    }
+
+    async function apply() {
+        const state = await getState();
+        if ( installType !== 'development' ) {
+            try {
+                const r = await webext.runtime.requestUpdateCheck();
+                return { ok: true, result: r };
+            } catch (e) { return { ok: false, error: String(e) }; }
+        }
+        await webext.tabs.create({ url: state.asset || state.url });
+        return { ok: true, opened: true };
+    }
+
+    function start() {
+        try {
+            webext.alarms.create('pb-update', { periodInMinutes: CHECK_EVERY_MIN, delayInMinutes: 1 });
+            ready.then(( ) => {
+                // Unpacked + updater script: notice new files on disk quickly
+                if ( installType === 'development' ) {
+                    webext.alarms.create('pb-diskcheck', { periodInMinutes: 30 });
+                }
+            });
+            webext.alarms.onAlarm.addListener(alarm => {
+                if ( alarm.name === 'pb-diskcheck' ) { diskCheck(); return; }
+                if ( alarm.name !== 'pb-update' ) { return; }
+                diskCheck().then(reloading => { if ( !reloading ) { check(false); } });
+            });
+        } catch { }
+        try {
+            webext.notifications?.onClicked.addListener(id => {
+                if ( id === 'pb-update' ) { apply(); }
+            });
+        } catch { }
+        try {
+            webext.runtime.onUpdateAvailable?.addListener(details => {
+                logEvent({ src: 'ext', level: 'info', msg: `Atualização ${details.version} baixada; aplicando` });
+                webext.runtime.reload();
+            });
+        } catch { }
+        setTimeout(diskCheck, 15000);
+    }
+
+    return { check, getState, apply, start, diskCheck };
+}

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>FuckAdBlock test</title></head>
+<body>
+<h1>Artigo</h1><p>Conteúdo.</p>
+<script>
+/* stand-in for FuckAdBlock 3.2.1: always "detects" */
+(function(w){function F(){this.d=[];this.n=[];}
+F.prototype.onDetected=function(f){var s=this;setTimeout(function(){f()},10);return this};
+F.prototype.onNotDetected=function(f){return this};
+w.FuckAdBlock=F;w.fuckAdBlock=new F();})(window);
+</script>
+<script>
+function showWall() {
+  const d = document.createElement('div');
+  d.className = 'adblock-notice';
+  d.style.cssText = 'position:fixed;inset:0;background:#222;color:#fff;z-index:99999;font-size:30px;padding:40px';
+  d.textContent = 'AdBlock detected! Please disable your ad blocker.';
+  document.body.append(d);
+}
+window.addEventListener('load', function() {
+  setTimeout(function() {
+    if ( typeof fuckAdBlock === 'undefined' ) { showWall(); window.__fab = 'missing'; return; }
+    fuckAdBlock.onDetected(function() { showWall(); window.__fab = 'detected'; });
+    fuckAdBlock.onNotDetected(function() { window.__fab = 'clean'; });
+  }, 500);
+});
+</script>
+</body></html>

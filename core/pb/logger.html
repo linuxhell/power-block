@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Power Block — Log e diagnóstico</title>
+<link rel="icon" type="image/png" href="/img/icon_64.png">
+<link rel="stylesheet" href="logger.css">
+</head>
+<body>
+<header>
+    <img src="/img/powerblock.svg" alt="" class="logo">
+    <h1>Power Block <span id="flavor"></span> — Log</h1>
+    <nav>
+        <button data-view="log" class="active">Log ao vivo</button>
+        <button data-view="diag">Diagnosticar site</button>
+        <button data-view="rules">Neutralizações</button>
+        <button data-view="state">Estado interno</button>
+    </nav>
+</header>
+
+<section id="view-log" class="view active">
+    <div class="toolbar">
+        <select id="tabFilter" title="Aba"><option value="all">Todas as abas</option></select>
+        <span class="chips">
+            <label><input type="checkbox" data-src="net" checked> rede</label>
+            <label><input type="checkbox" data-src="rule" checked> regras</label>
+            <label><input type="checkbox" data-src="detector" checked> detector</label>
+            <label><input type="checkbox" data-src="defuser" checked> defuser</label>
+            <label><input type="checkbox" data-src="cleanup" checked> limpeza</label>
+            <label><input type="checkbox" data-src="page" checked> página</label>
+            <label><input type="checkbox" data-src="ext" checked> extensão</label>
+        </span>
+        <select id="levelFilter" title="Nível">
+            <option value="all">tudo</option>
+            <option value="important" selected>bloqueios, alertas e erros</option>
+            <option value="block">só bloqueados/redirecionados</option>
+            <option value="alert">só alertas anti-adblock</option>
+            <option value="error">só erros</option>
+        </select>
+        <input id="search" type="search" placeholder="filtrar (texto ou /regex/)">
+        <button id="pause">Pausar</button>
+        <button id="clear">Limpar</button>
+        <button id="export">Exportar JSON</button>
+        <span id="counter"></span>
+    </div>
+    <div id="netNote" class="note"></div>
+    <table id="log">
+        <thead><tr><th>hora</th><th>aba</th><th>fonte</th><th>tipo</th><th>evento</th></tr></thead>
+        <tbody></tbody>
+    </table>
+</section>
+
+<section id="view-diag" class="view">
+    <div class="diag-box">
+        <h2>Diagnóstico cirúrgico de um site</h2>
+        <p>O Power Block recarrega a página com um gravador que registra tudo o que importa para anti-adblock: requisições bloqueadas e qual regra bloqueou, iscas checadas, erros de script, timers e janelas de aviso, paredes que aparecem e o estado de todos os filtros. No fim, gera um arquivo <b>.zip</b> para você anexar ao relatório.</p>
+        <p class="warn">O .zip pode conter endereços e o HTML da página. Revise antes de compartilhar se o site tiver dados pessoais.</p>
+        <p>
+            <label>Aba: <select id="diagTab"></select></label>
+            <label>Gravar por <input id="diagSeconds" type="number" min="5" max="60" value="12"> s</label>
+        </p>
+        <p>
+            <label><input type="checkbox" id="diagShot" checked> captura de tela</label>
+            <label><input type="checkbox" id="diagHtml" checked> HTML da página</label>
+            <label><input type="checkbox" id="diagNeutral"> testar também com neutralização (2ª gravação)</label>
+        </p>
+        <p><button id="diagStart" class="primary">Iniciar diagnóstico</button></p>
+        <ol id="diagSteps"></ol>
+        <pre id="diagSummary"></pre>
+    </div>
+</section>
+
+<section id="view-rules" class="view">
+    <h2>Sites neutralizados</h2>
+    <p>Cada neutralização é um bloco marcado em <b>Meus filtros</b> (painel → Meus filtros). Removê-lo aqui ou lá desfaz tudo.</p>
+    <table id="neutralTable"><thead><tr><th>site</th><th>anti-adblock</th><th>desde</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+
+<section id="view-state" class="view">
+    <div class="toolbar"><select id="stateTab"></select><button id="stateRefresh">Atualizar</button></div>
+    <pre id="statePre"></pre>
+</section>
+
+<script src="logger.js" type="module"></script>
+</body>
+</html>

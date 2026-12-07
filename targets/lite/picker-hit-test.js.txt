@@ -1,0 +1,47 @@
+    // Power Block: hit-testing that works on hostile pages:
+    //  - sees through transparent full-page "click catchers" (popunder
+    //    overlays) that made uBO's picker select the overlay or nothing;
+    //  - sees elements with `pointer-events: none` (sites use it to protect
+    //    content), which document.elementFromPoint() skips.
+    elementFromPoint(x, y) {
+        if ( x !== undefined ) {
+            this.lastX = x; this.lastY = y;
+        } else if ( this.lastX !== undefined ) {
+            x = this.lastX; y = this.lastY;
+        } else {
+            return null;
+        }
+        const root = document.documentElement;
+        const pAttr = `${this.secretAttr}p`;
+        this.frame.setAttribute('clicked', '');
+        root.setAttribute(pAttr, '');
+        let stack = [];
+        try {
+            stack = document.elementsFromPoint(x, y);
+        } catch {
+        }
+        root.removeAttribute(pAttr);
+        // https://github.com/uBlockOrigin/uBlock-issues/issues/380
+        this.frame.removeAttribute('clicked');
+        const vw = self.innerWidth, vh = self.innerHeight;
+        const isClickCatcher = elem => {
+            const r = elem.getBoundingClientRect();
+            if ( r.width < vw * 0.85 || r.height < vh * 0.85 ) { return false; }
+            const s = getComputedStyle(elem);
+            if ( parseFloat(s.opacity) < 0.1 ) { return true; }
+            const transparent = /^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) &&
+                s.backgroundImage === 'none';
+            if ( transparent === false ) { return false; }
+            if ( elem.querySelector('img,video,iframe,canvas,svg,picture') !== null ) { return false; }
+            return (elem.innerText || '').trim() === '';
+        };
+        for ( const elem of stack ) {
+            if ( elem === this.frame || elem === this.frameContainer ) { continue; }
+            if ( elem === document.body || elem === root ) { continue; }
+            if ( elem.hasAttribute(this.secretAttr) ) { continue; }
+            if ( elem.hasAttribute(`${this.secretAttr}h`) ) { continue; }
+            if ( isClickCatcher(elem) ) { continue; }
+            return elem;
+        }
+        return null;
+    },

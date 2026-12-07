@@ -1,0 +1,8 @@
+dist/
+.upstream/
+node_modules/
+test-output/
+*.pem
+*.crx
+*.xpi
+__pycache__/

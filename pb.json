@@ -1,0 +1,11 @@
+{
+  "lite": {
+    "revision": 1,
+    "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvN6JP1MiTISOJkoNZSIwqlvY/J5qffi0u/lQQspP7q0evtVj8BH9ooK00Hdrm0l2zZTok9C2uSVSO2KbHahKVquixcQOogDayl5UuWIdS/1icPeXN1JoDr31VCFjUk933Myvj9IE0aOQo1p3N/K8NcPN4TFQgvpyYH6x1IWwJIPtqz2azuYTXUYIl9lyo8RtgsGDOwozR1obl4aQPMp6mcVD506a632WFljuFpf/yWXHgpW93SZ+XQcPazLNMMZ9mNNpZasY2Oc8dHVlOrQ2cTbr/DNBn6OWIZSgnBLRVD6DlM96q3s7vqnljIooOhcwlAQY+JIk7YFaIfr7mHecuQIDAQAB",
+    "extensionId": "afjjblfgnlindlmdlmbnkfcjaedgdepl"
+  },
+  "full": {
+    "revision": 1,
+    "geckoId": "power-block@linuxhell"
+  }
+}
