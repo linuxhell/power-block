@@ -311,14 +311,18 @@ function buildFull() {
         '[${pickerUniqueId}h] { all: initial !important; display: block !important; position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; overflow: visible !important; z-index: 2147483647 !important; pointer-events: none !important; opacity: 1 !important; visibility: visible !important; transform: none !important; filter: none !important; }\n' +
         '[${pickerUniqueId}h]::backdrop { display: none !important; }\n' +
         '[${pickerUniqueId}p] *:not([${pickerUniqueId}]) { pointer-events: auto !important; }\n`;');
-    patch(ep, 'epicker: top-layer container',
-        "        pickerContainer = document.createElement('div');\n        document.documentElement.append(pickerContainer);",
-        "        pickerContainer = document.createElement(`pb-${pickerUniqueId}`);\n" +
+    // (stable and dev uBO differ in where the container is appended: two
+    // independent anchors keep this working with both)
+    patch(ep, 'epicker: custom container element',
+        "pickerContainer = document.createElement('div');",
+        "pickerContainer = document.createElement(`pb-${pickerUniqueId}`);\n" +
         "        pickerContainer.setAttribute(`${pickerUniqueId}h`, '');\n" +
-        "        pickerContainer.setAttribute('popover', 'manual');\n" +
-        "        document.documentElement.append(pickerContainer);\n" +
-        "        try { pickerContainer.showPopover(); } catch { }\n" +
-        "        pbGuard();");
+        "        pickerContainer.setAttribute('popover', 'manual');");
+    patch(ep, 'epicker: top-layer container',
+        'document.documentElement.append(pickerContainer);',
+        'document.documentElement.append(pickerContainer);\n' +
+        '        try { pickerContainer.showPopover(); } catch { }\n' +
+        '        pbGuard();');
     patch(ep, 'epicker: guard message',
         "    return new Promise(resolve => {\n        pickerContainer =",
         "    try { await browser.runtime.sendMessage({ what: 'pb:pickerGuard', attr: `${pickerUniqueId}h` }); } catch { }\n    return new Promise(resolve => {\n        pickerContainer =");
