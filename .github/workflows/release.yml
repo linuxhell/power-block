@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -67,8 +67,9 @@ jobs:
             printf '%s\n' "${{ secrets.CRX_PRIVATE_KEY }}" > /tmp/key.pem
             KEYARG="--key /tmp/key.pem"
           fi
-          node tools/build.mjs lite --upstream .upstream/ubol-home --out dist --zip $KEYARG
-          node tools/build.mjs full --upstream .upstream/uBlock --out dist --zip
+          REV=$(git rev-list --count HEAD -- core targets tools/build.mjs pb.json)
+          node tools/build.mjs lite --upstream .upstream/ubol-home --out dist --zip --revision "$REV" $KEYARG
+          node tools/build.mjs full --upstream .upstream/uBlock --out dist --zip --revision "$REV"
           echo "LITE_VERSION=$(cat dist/lite.version)" >> "$GITHUB_ENV"
           echo "FULL_VERSION=$(cat dist/full.version)" >> "$GITHUB_ENV"
 

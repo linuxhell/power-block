@@ -39,6 +39,11 @@ if ( flavor !== 'lite' && flavor !== 'full' ) {
 const upstream = path.resolve(opt('upstream') || '');
 const outRoot = path.resolve(opt('out') || path.join(ROOT, 'dist'));
 const pbMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'pb.json'), 'utf8'));
+// --revision N (CI passes the number of commits that touched Power Block's
+// own code, so every change produces a new, higher version automatically)
+if ( opt('revision') && opt('revision') !== true ) {
+    pbMeta.lite.revision = pbMeta.full.revision = parseInt(opt('revision'), 10);
+}
 
 /******************************************************************************/
 
