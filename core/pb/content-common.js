@@ -183,6 +183,11 @@ const overlayRoot = function(el) {
     return best;
 };
 
+pbc.isAabcHost = function(el) {
+    const m = /^([a-z0-9]{3,6})-([a-z0-9]{3,8})$/.exec(el?.localName || '');
+    return m !== null && el.hasAttribute(`data-${m[1]}${m[2]}-h`);
+};
+
 pbc.findWalls = function() {
     const sigs = root.pbSignatures;
     if ( sigs === undefined || document.body === null ) { return []; }
@@ -213,10 +218,16 @@ pbc.findWalls = function() {
         try { top = document.elementFromPoint(x, y); } catch { }
         if ( top ) { tops.set(top, (tops.get(top) || 0) + 1); }
     }
-    for ( const [ el, n ] of tops ) {
-        if ( n >= 3 ) { candidates.add(el); }
-    }
     const walls = new Map();
+    for ( const [ el, n ] of tops ) {
+        if ( n < 3 ) { continue; }
+        candidates.add(el);
+        // AntiAdBlockCore host on top of the page: even when its closed
+        // shadow root can not be read, this shape is unmistakable.
+        if ( pbc.isAabcHost(el) && pbc.textOf(el).trim() === '' ) {
+            walls.set(el, { selector: pbc.selectorFor(el), text: '[parede AntiAdBlockCore em shadow DOM fechado]' });
+        }
+    }
     for ( const el of candidates ) {
         if ( el instanceof Element === false ) { continue; }
         const rootEl = overlayRoot(el) || (el.localName === 'dialog' ? el : null);
