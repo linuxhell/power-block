@@ -115,6 +115,9 @@ const softSet = (prop, value) => {
         defineProperty(W, prop, { value, writable: true, configurable: true });
     } catch { }
 };
+// AntiAdBlockCore: its inline bootstrap does `if (__tlm || __tlx) return`
+// before loading the fallback copy from a rotating first-party path.
+lockGlobal('__tlx', true);
 softSet('canRunAds', true);
 softSet('canShowAds', true);
 softSet('isAdBlockActive', false);

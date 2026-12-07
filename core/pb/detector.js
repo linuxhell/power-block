@@ -27,7 +27,7 @@ const compiled = sigs.list.map(sig => ({
 }));
 
 // Globals that Power Block's own defuser defines on neutralized sites
-const ownStubs = new Set([ 'fuckAdBlock', 'FuckAdBlock', 'blockAdBlock', 'BlockAdBlock', 'sniffAdBlock', 'SniffAdBlock', 'canRunAds', 'isAdBlockActive', 'adblockDetected', 'adBlockDetected', 'adsBlocked' ]);
+const ownStubs = new Set([ 'fuckAdBlock', 'FuckAdBlock', 'blockAdBlock', 'BlockAdBlock', 'sniffAdBlock', 'SniffAdBlock', 'canRunAds', 'isAdBlockActive', 'adblockDetected', 'adBlockDetected', 'adsBlocked', '__tlx' ]);
 
 const allGlobals = Array.from(new Set(sigs.list.flatMap(s => s.globals || [])));
 
@@ -219,20 +219,23 @@ pbc.webext.runtime.onMessage.addListener((msg, sender, respond) => {
 scanAndReport('idle');
 setTimeout(( ) => scanAndReport('t+2.5s'), 2500);
 setTimeout(( ) => scanAndReport('t+8s'), 8000);
+// AntiAdBlockCore's fallback path shows its wall only after ~15-20s
+setTimeout(( ) => scanAndReport('t+20s'), 20000);
 
 if ( document.body ) {
     let pending = false;
     const observer = new MutationObserver(records => {
         if ( pending ) { return; }
         const interesting = records.some(r => Array.from(r.addedNodes).some(n =>
-            n.nodeType === 1 && (n.localName === 'div' || n.localName === 'dialog' || n.localName === 'section' || n.localName === 'aside')
+            n.nodeType === 1 && (n.localName === 'div' || n.localName === 'dialog' || n.localName === 'section' || n.localName === 'aside' || n.localName.includes('-'))
         ));
         if ( interesting === false ) { return; }
         pending = true;
         setTimeout(( ) => { pending = false; scanAndReport('mutation'); }, 1000);
     });
     observer.observe(document.body, { childList: true });
-    setTimeout(( ) => observer.disconnect(), 20000);
+    observer.observe(document.documentElement, { childList: true });
+    setTimeout(( ) => observer.disconnect(), 45000);
 }
 
 })();

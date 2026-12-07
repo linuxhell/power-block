@@ -54,7 +54,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -253,6 +253,22 @@ with sync_playwright() as p:
     covered = p3.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
     check('após neutralizar: loader bloqueado, sem parede', not covered)
     p3.screenshot(path=f'{OUT}/8-aabc-after.png')
+
+    print('\n[9b] AntiAdBlockCore com fallback first-party (o motivo de o uBO falhar)')
+    p5 = ctx.new_page()
+    p5.goto('http://fallback.test/aabc-fallback.html')
+    time.sleep(4)
+    covered = p5.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('loader bloqueado → fallback carrega e mostra a parede (reproduz o uBO)', covered)
+    tid5 = tab_id('fallback.test')
+    msg({'what': 'pb:rescan', 'tabId': tid5})
+    r = msg({'what': 'pb:neutralize', 'tabId': tid5})
+    check('regra inclui set-constant __tlx', any('__tlx' in x for x in r.get('rules', {}).get('scriptlets', [])))
+    p5.reload()
+    time.sleep(5)
+    covered = p5.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    fallback_ran = p5.evaluate("!!window.__tlm")
+    check('após neutralizar: fallback não roda, sem parede', not covered and not fallback_ran, f'covered={covered} tlm={fallback_ran}')
 
     print('\n[10] parede que se defende (estilo inline re-aplicado)')
     p4 = ctx.new_page()

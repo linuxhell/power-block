@@ -57,9 +57,13 @@ const signatures = [
             network: [ '||antiadblockcore.com^' ],
             // block the site's own CNAME'd loader host found as evidence
             blockScriptHosts: true,
+            // The inline bootstrap re-loads AntiAdBlockCore from a rotating
+            // first-party path when the CNAME loader is blocked (which uBO's
+            // own lists already do) — that fallback is why uBO "fails" on
+            // filecatchers/fcportables. It bails out when window.__tlx exists.
             scriptlets: [
+                'set-constant, __tlx, true',
                 'abort-current-script, document.createElement, antiadblockcore',
-                'abort-on-property-read, AntiAdBlockCore',
             ],
             cosmetic: [ '[id^="aabc-"]', '[class^="aabc-"]' ],
         },

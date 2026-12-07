@@ -32,7 +32,12 @@ document.addEventListener(`${pbc.channel}:defuser`, ev => {
 function sweep(reason) {
     if ( document.body === null ) { return; }
     let walls;
-    try { walls = pbc.findWalls(); } catch { return; }
+    try {
+        walls = pbc.findWalls();
+    } catch (e) {
+        pbc.send({ what: 'pb:event', source: 'cleanup', kind: 'sweep-error', detail: String(e && e.stack || e).slice(0, 300), url: location.href });
+        return;
+    }
     let hit = false;
     for ( const w of walls ) {
         if ( removed.has(w.el) ) { continue; }
@@ -73,10 +78,10 @@ const start = ( ) => {
         timer = setTimeout(( ) => { timer = undefined; sweep('mutation'); }, 250);
     });
     observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'style', 'class' ] });
-    // Anti-adblocks usually strike within the first seconds; stay alert for
-    // one minute, then go idle to keep the page fast.
-    setTimeout(( ) => observer.disconnect(), 60000);
-    for ( const t of [ 1000, 3000, 6000, 12000 ] ) {
+    // Anti-adblocks may strike late (AntiAdBlockCore fallback: ~20s); stay
+    // alert for two minutes, then go idle to keep the page fast.
+    setTimeout(( ) => observer.disconnect(), 120000);
+    for ( const t of [ 1000, 3000, 6000, 12000, 18000, 25000, 35000 ] ) {
         setTimeout(( ) => sweep(`t+${t}`), t);
     }
 };

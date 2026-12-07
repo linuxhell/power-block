@@ -292,11 +292,22 @@ async function snapshot(tabId, includeHtml) {
 }
 
 async function screenshot(tabId) {
-    const self = await webext.tabs.getCurrent();
+    const me = await webext.tabs.getCurrent();
+    const target = await webext.tabs.get(tabId);
     await webext.tabs.update(tabId, { active: true });
-    await sleep(600);
+    try { await webext.windows.update(target.windowId, { focused: true }); } catch { }
+    // wait until the site tab is really the visible one
+    for ( let i = 0; i < 20; i++ ) {
+        const t = await webext.tabs.get(tabId);
+        if ( t.active && t.status === 'complete' ) { break; }
+        await sleep(150);
+    }
+    await sleep(500);
     const dataURL = await send({ what: 'pb:captureTab', tabId });
-    if ( self ) { await webext.tabs.update(self.id, { active: true }); }
+    if ( me ) {
+        await webext.tabs.update(me.id, { active: true });
+        try { await webext.windows.update(me.windowId, { focused: true }); } catch { }
+    }
     if ( typeof dataURL !== 'string' ) { return null; }
     const bin = atob(dataURL.split(',')[1]);
     const out = new Uint8Array(bin.length);
@@ -417,7 +428,7 @@ async function recordOnce(tabId, seconds, label) {
 async function runDiagnosis() {
     const tabId = parseInt($('#diagTab').value, 10);
     if ( Number.isInteger(tabId) === false ) { return; }
-    const seconds = Math.min(60, Math.max(5, parseInt($('#diagSeconds').value, 10) || 12));
+    const seconds = Math.min(90, Math.max(5, parseInt($('#diagSeconds').value, 10) || 30));
     $('#diagStart').disabled = true;
     steps.textContent = '';
     $('#diagSummary').textContent = '';

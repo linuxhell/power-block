@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="antiadblockcore-verification" content="MyMkBzA1Ok_tXV0ng6eGQ1hI">
+<title>AntiAdBlockCore com fallback (como filecatchers)</title>
+<!-- loader on the CNAME host: blocked by uBO lists in real life (404 here) -->
+<script id="c6f28b62-js" src="http://q7x2k.fallback.test/fedcba9876543210.min.js?ver=3.7.1"></script>
+</head><body><h1>Portable App</h1><p>Conteúdo.</p><div style="height:2000px"></div>
+<script>
+/* same logic as the real inline bootstrap (deobfuscated) */
+(function(){
+  var js = document.getElementById('c6f28b62-js'), ran = 0;
+  function fallback() {
+    if (ran) return; ran = 1;
+    if (window.__tlm || self.__tlx) return;            // <- the bail-out we exploit
+    var urls = ['/135790/polyfill.0123456789abcdef.js?ver=5.9.2'], i = 0;
+    (function next(){ if (i >= urls.length) return;
+      var s = document.createElement('script'); s.async = true;
+      s.addEventListener('error', next);
+      s.src = urls[i++]; document.head.appendChild(s); })();
+  }
+  if (js) { js.addEventListener('error', function(){ setTimeout(fallback, 300); }); js.addEventListener('load', function(){ setTimeout(fallback, 300); }); }
+  window.addEventListener('load', function(){ setTimeout(fallback, 500); });
+})();
+</script>
+</body></html>

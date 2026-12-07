@@ -32,5 +32,5 @@ const watchWalls = ( ) => {
         queue.push({ kind: 'page-locked', detail: JSON.stringify(pbc.pageLockState()), t: Math.round(performance.now()) });
     }
 };
-for ( const t of [ 500, 1500, 3000, 5000, 8000, 12000 ] ) { setTimeout(watchWalls, t); }
+for ( const t of [ 500, 1500, 3000, 5000, 8000, 12000, 16000, 20000, 25000, 30000, 40000, 50000 ] ) { setTimeout(watchWalls, t); }
 })();
