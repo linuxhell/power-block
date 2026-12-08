@@ -182,6 +182,7 @@ const JS = {
         copied: 'Copiado',
         version: v => `versão ${v}`,
         title: 'Power Block — o bloqueador que identifica e remove avisos anti-adblock',
+        desc: 'Power Block é um bloqueador de anúncios grátis e de código aberto baseado no uBlock Origin. Detecta avisos anti-adblock, neutraliza com um clique e cria regras sem precisar aprender sintaxe de filtros.',
         log: [
             ['blocked', 'qbp5y.site.com/e27011346a.min.js', 'carregador AntiAdBlockCore'],
             ['blocked', 'site.com/r/ads/kx9f3a.js', 'isca'],
@@ -195,6 +196,7 @@ const JS = {
         copied: '已复制',
         version: v => `版本 ${v}`,
         title: 'Power Block — 能识别并移除反广告拦截遮挡层的广告拦截器',
+        desc: 'Power Block 是基于 uBlock Origin 的免费开源广告拦截器。它能检测反广告拦截遮挡层，一键中和，并且无需学习过滤语法即可创建规则。',
         log: [
             ['blocked', 'qbp5y.site.com/e27011346a.min.js', 'AntiAdBlockCore 加载器'],
             ['blocked', 'site.com/r/ads/kx9f3a.js', '诱饵'],
@@ -211,6 +213,7 @@ const nodes = [...document.querySelectorAll('[data-i18n]')];
 for (const el of nodes) { EN[el.dataset.i18n] = el.innerHTML; }
 
 let lang = 'en';
+const DESC_EN = document.querySelector('meta[name="description"]')?.content || '';
 let release = { lite: null, full: null };
 
 const LANGS = ['en', 'pt', 'zh'];
@@ -240,6 +243,10 @@ function applyLang(next) {
         el.innerHTML = tx(k);
     }
     document.title = JS[lang].title;
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc) { desc.content = JS[lang].desc || DESC_EN; }
+    const canon = document.querySelector('link[rel="canonical"]');
+    if (canon) { canon.href = 'https://linuxhell.github.io/power-block/' + (lang === 'en' ? '' : `?lang=${lang}`); }
     for (const b of document.querySelectorAll('.lang button')) {
         b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     }

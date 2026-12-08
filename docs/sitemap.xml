@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://linuxhell.github.io/power-block/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://linuxhell.github.io/power-block/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://linuxhell.github.io/power-block/?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://linuxhell.github.io/power-block/?lang=zh"/>
+  </url>
+  <url>
+    <loc>https://linuxhell.github.io/power-block/?lang=pt</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://linuxhell.github.io/power-block/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://linuxhell.github.io/power-block/?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://linuxhell.github.io/power-block/?lang=zh"/>
+  </url>
+  <url>
+    <loc>https://linuxhell.github.io/power-block/?lang=zh</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://linuxhell.github.io/power-block/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://linuxhell.github.io/power-block/?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://linuxhell.github.io/power-block/?lang=zh"/>
+  </url>
+</urlset>
