@@ -15,7 +15,7 @@
     --radius-s: 6px;
     --radius-m: 12px;
     --measure: 64ch;
-    --f: 'Archivo', system-ui, sans-serif;
+    --f: 'Archivo', 'Noto Sans SC', system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -194,6 +194,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 .donate-mail { color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .donate-mail b { color: var(--ink); }
 .donate-mail button { font: 600 .85rem var(--f); border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+
+html:lang(zh-CN) h1, html:lang(zh-CN) h2 { letter-spacing: 0; line-height: 1.15; }
+html:lang(zh-CN) body { line-height: 1.75; }
 
 footer { padding: 40px clamp(16px, 4vw, 48px) 56px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .9rem; display: grid; gap: 10px; }
 

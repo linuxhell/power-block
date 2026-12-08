@@ -83,6 +83,84 @@ const PT = {
     'foot.rel': 'Todas as versões',
 };
 
+const ZH = {
+    'skip': '跳到正文',
+    'nav.features': '功能',
+    'nav.rules': '规则',
+    'nav.install': '安装',
+    'nav.donate': '捐赠',
+    'hero.title': '能拆掉“请关闭广告拦截器”遮挡层的广告拦截器。',
+    'hero.lede': 'Power Block 是多了一项本领的 uBlock Origin：它能识别网站使用的反广告拦截脚本，告诉你它的名字，并一键移除。它做的每件事都可见、有说明、可撤销。',
+    'cta.lite': '下载 Chrome、Edge、Brave 版',
+    'cta.latest': '最新版本',
+    'cta.full': '下载 Firefox 版',
+    'cta.soon': '即将推出',
+    'hero.fine': '免费开源（GPLv3）。无需账号，无遥测，没有“可接受广告”。',
+    'demo.wallTitle': '检测到广告拦截器',
+    'demo.wallText': '请关闭广告拦截器以继续阅读本网站。',
+    'demo.wallBtn': '我已关闭',
+    'demo.blocking': '正在遮挡页面。',
+    'demo.neutralize': '中和',
+    'f.title': '它能做到而 uBlock Origin 做不到的事',
+    'f1.h': '先叫出反广告拦截的名字，再中和它',
+    'f1.p': 'Power Block 能识别 AntiAdBlockCore、Admiral、BlockAdBlock、FuckAdBlock、Google Funding Choices、Sourcepoint、Blockthrough、Ad-Shield 等，即使它们藏在网站自己的域名后面。点击一次“中和”，就会写入一条你看得见、可撤销的规则，并启用一个欺骗检测脚本而不是与之硬碰的引擎。',
+    'f1.n': '已在 filecatchers.com 和 fcportables.com 的真实遮挡层上测试，uBlock Origin 在这两个网站上失效。',
+    'f2.h': '收集器：网站加载的一切，一目了然',
+    'f2.p': '每个请求一行。被拦截的显示深红色，允许的显示绿色，重定向的显示琥珀色，并注明起作用的规则和列表。uBlock Origin Lite 完全没有记录器；Power Block Lite 有。',
+    'f3.h': '保留规则前，先在真实页面上测试',
+    'f3.p': '“在网站上测试”会临时应用规则，带你回到页面并跳过缓存重新加载。页面上会出现一个提示条，问你保留还是放弃。',
+    'f4.h': '在恶意网站上也能用的元素选择器',
+    'f4.p': 'uBlock 的选择器会在反广告拦截遮挡层下方打开，会选中看不见的覆盖层，而且在任何普通 http:// 页面上都会失效。Power Block 的选择器位于最上层，能穿透透明的点击拦截层，网站试图移除它时还会自动恢复。',
+    'm1.h': '诊断打包成 .zip。',
+    'm1.p': '网站仍然得逞时，一个按钮就能记录它的行为，并生成带自动分析的报告。',
+    'm2.h': '自动更新。',
+    'm2.p': 'uBlock Origin 的新过滤列表每隔几小时重新构建、在真实浏览器中测试并发布。',
+    'm3.h': '三种语言。',
+    'm3.p': '整个扩展支持 English、Português (Brasil) 和简体中文。',
+    'm4.h': '找回右键。',
+    'm4.p': '在禁用右键的网站上恢复右键、文字选择和复制。',
+    'r.title': '用大白话写规则',
+    'r.p': '在 uBlock Origin 里你要写 <code>||ads.example.net^$script,domain=site.com</code>。在 Power Block 里，你只需在碍事的那一行点击“创建规则”，再选一句话。规则会自动写好，出现在“我的规则”中，并带有撤销按钮。',
+    'r.q': '你想对 <b>ads.example.net</b> 做什么？',
+    'r.legend': '选择一个操作',
+    'r.o0': '仅在此网站拦截它的全部内容',
+    'r.o1': '仅在此网站拦截它的脚本',
+    'r.o2': '在所有网站拦截它',
+    'r.o3': '在此网站允许它（如果拦截导致问题）',
+    'r.out': 'Power Block 写出的规则',
+    'i.title': '安装',
+    'i.lite': 'Chrome、Edge、Brave、Vivaldi、Opera',
+    'i.liteSub': 'Power Block Lite（Manifest V3），基于 uBO Lite。',
+    'i.l1': '下载最新的 .zip，并解压到一个会长期保留的文件夹。',
+    'i.l2': '打开扩展页面（chrome://extensions 或 edge://extensions），开启开发者模式。',
+    'i.l3': '点击“加载已解压的扩展程序”，选择该文件夹。',
+    'i.l4': '可选：在扩展详情中开启“允许用户脚本”，让脚本规则也能生效。',
+    'i.full': 'Firefox',
+    'i.fullSub': 'Power Block（完整版，Manifest V2），基于 uBlock Origin。',
+    'i.f1': '下载已签名的 .xpi 文件。',
+    'i.f2': '用 Firefox 打开并确认安装。',
+    'i.f3': '之后 Firefox 会自动保持更新。',
+    'i.why': '为什么不上架 Chrome 网上应用店？商店审核很慢，而 Power Block 会在网站更换反广告拦截的当天发布修复。',
+    'c.title': '与 uBO Lite 对比',
+    'c.r1': '与 uBlock Origin 相同的过滤列表',
+    'c.r2': '显示页面上反广告拦截的名称',
+    'c.r3': '一键中和，可撤销',
+    'c.r4': '记录器（收集器）',
+    'c.r5': '无需语法创建规则，并可实时预览',
+    'c.r6': '在 http:// 页面和遮挡层下使用元素选择器',
+    'c.r7': '网站诊断报告（.zip）',
+    'd.title': '让 Power Block 保持独立',
+    'd.p': 'Power Block 没有广告、追踪器，也没有付费白名单。反广告拦截厂商每周都在变化；捐赠用来支付跟进所需的时间。',
+    'd.btn': '通过 PayPal 捐赠',
+    'd.or': 'PayPal 邮箱：',
+    'd.copy': '复制',
+    'foot.p1': 'Power Block 是基于 GNU GPLv3 的自由软件，构建于 Raymond Hill 及贡献者的 uBlock Origin 和 uBO Lite 之上。过滤列表归各自作者所有。Power Block 的问题请在我们的 GitHub 上报告，不要提交给 uBlock Origin 团队。',
+    'foot.src': '源代码',
+    'foot.issues': '报告问题',
+    'foot.rel': '所有版本',
+};
+const DICT = { pt: PT, zh: ZH };
+
 /* Strings only used from script. */
 const JS = {
     en: {
@@ -111,8 +189,21 @@ const JS = {
             ['allowed', 'site.com/article.css', ''],
         ],
     },
+    zh: {
+        neutralized: '已中和。规则已保存到“我的规则”。',
+        undo: '撤销中和',
+        copied: '已复制',
+        version: v => `版本 ${v}`,
+        title: 'Power Block — 能识别并移除反广告拦截遮挡层的广告拦截器',
+        log: [
+            ['blocked', 'qbp5y.site.com/e27011346a.min.js', 'AntiAdBlockCore 加载器'],
+            ['blocked', 'site.com/r/ads/kx9f3a.js', '诱饵'],
+            ['blocked', 'site.com/n7nv6s/polyfill.js', '备用加载器'],
+            ['allowed', 'site.com/article.css', ''],
+        ],
+    },
 };
-const LOGWORD = { en: { blocked: 'blocked', allowed: 'allowed' }, pt: { blocked: 'bloqueado', allowed: 'permitido' } };
+const LOGWORD = { en: { blocked: 'blocked', allowed: 'allowed' }, pt: { blocked: 'bloqueado', allowed: 'permitido' }, zh: { blocked: '已拦截', allowed: '已允许' } };
 
 /* ---------- language ---------- */
 const EN = {};
@@ -122,24 +213,31 @@ for (const el of nodes) { EN[el.dataset.i18n] = el.innerHTML; }
 let lang = 'en';
 let release = { lite: null, full: null };
 
+const LANGS = ['en', 'pt', 'zh'];
+const tx = k => (DICT[lang] && DICT[lang][k] !== undefined ? DICT[lang][k] : EN[k]);
+
 function store(k, v) { try { localStorage.setItem(k, v); } catch { } }
 function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
 
 function pickInitialLang() {
     const q = new URLSearchParams(location.search).get('lang');
-    if (q === 'pt' || q === 'en') { return q; }
+    if (LANGS.includes(q)) { return q; }
     const saved = load('pb.site.lang');
-    if (saved === 'pt' || saved === 'en') { return saved; }
-    return (navigator.languages || [navigator.language || 'en'])
-        .some(l => /^pt\b/i.test(l)) ? 'pt' : 'en';
+    if (LANGS.includes(saved)) { return saved; }
+    for (const l of navigator.languages || [navigator.language || 'en']) {
+        if (/^pt\b/i.test(l)) { return 'pt'; }
+        if (/^zh\b/i.test(l)) { return 'zh'; }
+        if (/^en\b/i.test(l)) { return 'en'; }
+    }
+    return 'en';
 }
 
 function applyLang(next) {
     lang = next;
-    document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
+    document.documentElement.lang = { en: 'en', pt: 'pt-BR', zh: 'zh-CN' }[lang];
     for (const el of nodes) {
         const k = el.dataset.i18n;
-        el.innerHTML = lang === 'pt' && PT[k] !== undefined ? PT[k] : EN[k];
+        el.innerHTML = tx(k);
     }
     document.title = JS[lang].title;
     for (const b of document.querySelectorAll('.lang button')) {
@@ -148,7 +246,7 @@ function applyLang(next) {
     const paypal = document.getElementById('paypal');
     if (paypal) {
         const u = new URL(paypal.href);
-        u.searchParams.set('currency_code', lang === 'pt' ? 'BRL' : 'USD');
+        u.searchParams.set('currency_code', { pt: 'BRL', zh: 'CNY' }[lang] || 'USD');
         paypal.href = u.toString();
     }
     renderDemo();
@@ -193,8 +291,8 @@ function renderDemo(animated = false) {
     wall.classList.toggle('down', neutralized);
     wall.setAttribute('aria-hidden', String(neutralized));
     status.classList.toggle('done', neutralized);
-    statusText.textContent = neutralized ? JS[lang].neutralized : (lang === 'pt' ? PT['demo.blocking'] : EN['demo.blocking']);
-    demoBtn.textContent = neutralized ? JS[lang].undo : (lang === 'pt' ? PT['demo.neutralize'] : EN['demo.neutralize']);
+    statusText.textContent = neutralized ? JS[lang].neutralized : tx('demo.blocking');
+    demoBtn.textContent = neutralized ? JS[lang].undo : tx('demo.neutralize');
     demoBtn.classList.toggle('undo', neutralized);
     renderLog(animated);
 }
@@ -267,7 +365,7 @@ document.getElementById('copyMail')?.addEventListener('click', async ev => {
     try {
         await navigator.clipboard.writeText(document.getElementById('mail').textContent.trim());
         btn.textContent = JS[lang].copied;
-        setTimeout(() => { btn.textContent = lang === 'pt' ? PT['d.copy'] : EN['d.copy']; }, 1600);
+        setTimeout(() => { btn.textContent = tx('d.copy'); }, 1600);
     } catch { }
 });
 
