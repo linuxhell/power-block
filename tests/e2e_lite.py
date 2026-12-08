@@ -21,6 +21,11 @@ PORT = 8765
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw): super().__init__(*a, directory=PAGES, **kw)
     def log_message(self, *a): pass
+    def end_headers(self):
+        # cacheable images: a rule preview must still work (cache bypass)
+        if self.path.endswith('.svg'):
+            self.send_header('Cache-Control', 'public, max-age=3600')
+        super().end_headers()
 
 socketserver.TCPServer.allow_reuse_address = True
 httpd = socketserver.ThreadingTCPServer(('127.0.0.1', PORT), Handler)
@@ -100,16 +105,17 @@ with sync_playwright() as p:
     pop = ctx.new_page()
     pop.set_viewport_size({'width': 380, 'height': 640})
     pop.goto(f'chrome-extension://{ext_id}/popup.html?pbTab={tid}')
-    wait_for(lambda: pop.evaluate('!!document.querySelector("#pbNeutralize")'), 6)
+    wait_for(lambda: pop.evaluate('!!document.querySelector("#pbNeutralize")'), 15)
     pop.screenshot(path=f'{OUT}/2-popup-detected.png')
-    check('popup mostra botão Neutralizar', pop.evaluate('!!document.querySelector("#pbNeutralize")'))
+    check('popup mostra botão Neutralizar', pop.evaluate('!!document.querySelector("#pbNeutralize")'), json.dumps(pop.evaluate('chrome.runtime.sendMessage({what:"pb:getTabState", tabId: %d}).then(s => ({ok: s && s.ok, rep: !!(s && s.report), err: s && s.error}))' % tid)))
     check('popup mostra o nome do anti-adblock', 'AntiAdBlockCore' in pop.evaluate('document.querySelector("#pbPanel").innerText'))
 
     # neutralize (through the popup button, like a user)
+    page.evaluate('window.__beforeNeutralize = 1')
     pop.click('#pbNeutralize')
-    time.sleep(1)
+    # wait until the popup reloaded the site (marker gone) and it settled
+    wait_for(lambda: page.evaluate('window.__beforeNeutralize === undefined && document.readyState === "complete"'), 20)
     page.bring_to_front()
-    wait_for(lambda: page.evaluate('document.readyState') == 'complete', 10)
     time.sleep(4)
     page.screenshot(path=f'{OUT}/3-hostile-after.png')
     wall_visible = page.evaluate('''(() => { const w = document.querySelector('[data-w]'); if (!w) return false;
@@ -323,7 +329,10 @@ with sync_playwright() as p:
     natural = pc.evaluate('document.getElementById("img").naturalWidth')
     check('prévia: site recarregado com a regra temporária (imagem bloqueada)', natural == 0, f'naturalWidth={natural}')
     bar = lg.evaluate('!document.getElementById("previewBar").hidden')
-    check('prévia: barra Manter/Descartar aparece', bar)
+    check('prévia: barra Manter/Descartar aparece no coletor', bar)
+    in_page = pc.evaluate('!!document.getElementById("pb-preview-host")')
+    check('prévia: barra Manter/Descartar aparece também NA PÁGINA', in_page)
+    pc.screenshot(path=f'{OUT}/16-previa-na-pagina.png')
     rules = msg({'what': 'pb:listRules'})
     check('prévia não cria regra permanente', not any('img.clean.test' in r['filter'] for r in rules))
     lg.screenshot(path=f'{OUT}/15-previa.png')
@@ -356,6 +365,20 @@ with sync_playwright() as p:
     pc.reload()
     time.sleep(2)
     check('imagem volta a carregar', pc.evaluate('document.getElementById("img").naturalWidth') > 0)
+
+    # ------------------------------------------ 12b. service worker restart
+    print('\n[12b] coletor sobrevive a reinício do service worker')
+    before = lg.evaluate('document.querySelectorAll("#rows .row").length')
+    cdp = ctx.new_cdp_session(lg)
+    cdp.send('ServiceWorker.enable')
+    cdp.send('ServiceWorker.stopAllWorkers')
+    time.sleep(3)
+    after = lg.evaluate('document.querySelectorAll("#rows .row").length')
+    check('lista não fica vazia após o service worker dormir', after >= before and after > 0, f'antes={before} depois={after}')
+    pc.reload()
+    time.sleep(3)
+    after2 = lg.evaluate('document.querySelectorAll("#rows .row").length')
+    check('novas linhas continuam chegando depois do reinício', after2 > after, f'{after} -> {after2}')
 
     # ------------------------------------------------------- 13. idiomas
     print('\n[13] idiomas (pt-BR / en / zh-CN)')

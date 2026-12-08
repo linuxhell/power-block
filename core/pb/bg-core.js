@@ -92,13 +92,42 @@ let recording = null;
 const LOG_MAX = 5000;
 const log = [];
 const ports = new Set();
-let seq = 0;
+let seq = Date.now(); // monotonic across service-worker restarts
+
+// The collector history survives service-worker restarts (MV3 browsers put
+// idle workers to sleep): it is mirrored to session storage.
+const LOG_PERSIST = 1500;
+let logSaveTimer;
+const logRestored = (async ( ) => {
+    try {
+        const saved = (await (globalThis.browser?.runtime ? globalThis.browser : globalThis.chrome)
+            .storage.session?.get('pb.log'))?.['pb.log'];
+        if ( Array.isArray(saved) && saved.length ) {
+            log.unshift(...saved);
+            seq = Math.max(seq, ...saved.map(e => e.id || 0));
+        }
+    } catch { }
+})();
+
+function persistLog() {
+    if ( logSaveTimer !== undefined ) { return; }  // at most one write every 3 s
+    logSaveTimer = setTimeout(( ) => {
+        logSaveTimer = undefined;
+        const slim = log.slice(-LOG_PERSIST).map(e => {
+            if ( e.src !== 'detector' ) { return e; }
+            const { data, ...rest } = e;  // detector reports are big
+            return { ...rest, data: { selector: data?.selector, url: data?.url } };
+        });
+        store.sset('pb.log', slim);
+    }, 3000);
+}
 
 export function logEvent(entry) {
     entry.id = ++seq;
     entry.t = entry.t || Date.now();
     log.push(entry);
     if ( log.length > LOG_MAX ) { log.splice(0, log.length - LOG_MAX); }
+    persistLog();
     for ( const port of ports ) {
         try { port.postMessage({ what: 'event', entry }); } catch { }
     }
@@ -474,7 +503,9 @@ export function createCore(adapter) {
     webext.runtime.onConnect.addListener(port => {
         if ( port.name !== 'pb-logger' ) { return; }
         ports.add(port);
-        port.postMessage({ what: 'backlog', entries: log.slice(-2000) });
+        logRestored.then(( ) => {
+            try { port.postMessage({ what: 'backlog', entries: log.slice(-2000) }); } catch { }
+        });
         port.onMessage.addListener(( ) => { /* keep-alive ping */ });
         port.onDisconnect.addListener(( ) => {
             ports.delete(port);
@@ -562,6 +593,17 @@ export function createCore(adapter) {
     const previews = new Map();
 
     async function previewRule(rule, tabId) {
+        try {
+            return await previewRuleUnsafe(rule, tabId);
+        } catch (e) {
+            logEvent({ src: 'ext', level: 'error', tabId, msg: `preview: ${e}`, data: { rule } });
+            return { ok: false, error: String(e) };
+        }
+    }
+
+    async function previewRuleUnsafe(rule, tabId) {
+        if ( typeof tabId !== 'number' ) { throw new Error('no tab'); }
+        await webext.tabs.get(tabId);
         await discardPreview();
         const id = `p${Date.now().toString(36)}`;
         let handle;
@@ -579,11 +621,57 @@ export function createCore(adapter) {
         }
         const timer = setTimeout(( ) => discardPreview(), 10 * 60 * 1000);
         previews.set(id, { id, rule, tabId, handle, timer });
-        if ( rule.kind !== 'cosmetic' ) {
-            await webext.tabs.reload(tabId).catch(( ) => {});
-        }
+        await showTab(tabId, rule.kind !== 'cosmetic');
         logEvent({ src: 'ext', level: 'info', tabId, msg: t('b.previewOn', rule.filter) });
         return { ok: true, id };
+    }
+
+    // Bring the site to the front and reload it bypassing the cache: cached
+    // resources never reach the network, so a new rule would look like it
+    // "did nothing".
+    async function showTab(tabId, reload) {
+        try {
+            const tab = await webext.tabs.update(tabId, { active: true });
+            await webext.windows.update(tab.windowId, { focused: true }).catch(( ) => {});
+            if ( reload ) {
+                await webext.tabs.reload(tabId, { bypassCache: true });
+                await waitComplete(tabId);
+            }
+            await previewBarInTab(tabId);
+        } catch (e) {
+            logEvent({ src: 'ext', level: 'error', tabId, msg: `preview: ${e}` });
+        }
+    }
+
+    function waitComplete(tabId, timeout = 20000) {
+        return new Promise(resolve => {
+            let done = false;
+            const finish = ( ) => {
+                if ( done ) { return; }
+                done = true;
+                webext.tabs.onUpdated.removeListener(listener);
+                resolve();
+            };
+            const listener = (id, info) => { if ( id === tabId && info.status === 'complete' ) { finish(); } };
+            webext.tabs.onUpdated.addListener(listener);
+            setTimeout(finish, timeout);
+        });
+    }
+
+    // Keep / Discard right on the page being tested
+    async function previewBarInTab(tabId, remove = false) {
+        const p = [ ...previews.values() ][0];
+        const texts = remove || p === undefined ? null : {
+            title: t('r.testing', p.rule.filter), hint: t('r.testHint'), keep: t('r.keep'), discard: t('r.discard'),
+        };
+        try {
+            await webext.scripting.executeScript({ target: { tabId }, files: [ '/pb/preview-bar.js' ] });
+            await webext.scripting.executeScript({
+                target: { tabId },
+                func: args => { self.pbPreviewBar?.(args); },
+                args: [ texts ],
+            });
+        } catch { }
     }
 
     async function discardPreview(reload = false) {
@@ -604,9 +692,12 @@ export function createCore(adapter) {
                 await adapter.setUserFiltersText(out.join('\n').replace(/\n{3,}/g, '\n\n'));
             }
             logEvent({ src: 'ext', level: 'info', tabId: p.tabId, msg: t('b.previewOff', p.rule.filter) });
-            if ( reload && p.rule.kind !== 'cosmetic' ) { await webext.tabs.reload(p.tabId).catch(( ) => {}); }
+            if ( reload && p.rule.kind !== 'cosmetic' ) {
+                await webext.tabs.reload(p.tabId, { bypassCache: true }).catch(( ) => {});
+            }
         }
         previews.clear();
+        webext.runtime.sendMessage({ what: 'pb:previewChanged' }).catch(( ) => {});
         return { ok: true };
     }
 
@@ -614,7 +705,10 @@ export function createCore(adapter) {
         const p = [ ...previews.values() ][0];
         if ( p === undefined ) { return { ok: false }; }
         await discardPreview(false);
-        return addRule(p.rule);
+        const r = await addRule(p.rule);
+        await previewBarInTab(p.tabId, true);
+        webext.runtime.sendMessage({ what: 'pb:previewChanged' }).catch(( ) => {});
+        return r;
     }
 
     async function recStart(tabId) {
@@ -784,6 +878,12 @@ export function createCore(adapter) {
                 logEvent({ src: 'ext', level: 'warn', tabId, msg: `hideCSS: ${e}` });
             }
             return true;
+        case 'pb:keepPreview':
+        case 'pb:discardPreview': {
+            const p = [ ...previews.values() ][0];
+            if ( p === undefined || p.tabId !== tabId ) { break; }
+            return msg.what === 'pb:keepPreview' ? keepPreview() : discardPreview(true);
+        }
         case 'pb:pickerGuard':
             // Picker/zapper UI protection: page scripts can no longer remove
             // or detach the element carrying the (random) attribute.
@@ -816,7 +916,7 @@ export function createCore(adapter) {
         case 'pb:recStart': return recStart(msg.tabId);
         case 'pb:recStop': return recStop();
         case 'pb:getLog': return log.slice(-(msg.limit || 2000));
-        case 'pb:clearLog': log.length = 0; return true;
+        case 'pb:clearLog': log.length = 0; store.sset('pb.log', []); return true;
         case 'pb:extState': return adapter.getDiagnosticState(msg.tabId, msg.hostname);
         case 'pb:checkUpdate': return updater.check(true);
         case 'pb:getUpdateState': return updater.getState();

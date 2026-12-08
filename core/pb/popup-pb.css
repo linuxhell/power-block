@@ -1,10 +1,22 @@
 /* Power Block - popup panel. GPLv3 */
+/* Lite popup: smaller protection-level slider so everything fits in the
+   same window without a scrollbar (window width unchanged). */
+html#uBO-popup-panel { --filtering-mode-button-size: 36px; }
+html#uBO-popup-panel:not(.mobile) body { min-width: 273px; max-width: 340px; }
+html#uBO-popup-panel #hostname { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
+html#uBO-popup-panel .filteringModeSlider { margin-top: 4px; margin-bottom: 2px; }
+html#uBO-popup-panel #filteringModeText { margin: 0 0 2px; line-height: 1.3; font-size: 92%; }
+html#uBO-popup-panel #filteringModeText br { display: none; }
+html#uBO-popup-panel #filteringModeText label::after { content: ':\00a0'; }
+html#uBO-popup-panel .toolMenu { margin: 2px 0; padding-top: 2px; }
+html#uBO-popup-panel .toolMenu > label { line-height: 1.6; }
+html#uBO-popup-panel .toolMenu > .tool { padding-top: 3px; padding-bottom: 3px; }
 #pbPanel {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: var(--popup-gap-thin, 7px) 0;
-    padding: 8px;
+    gap: 5px;
+    margin: 4px 0;
+    padding: 7px;
     border-radius: 8px;
     background: var(--surface-1, #f4f4f4);
     font-size: var(--font-size-smaller, 13px);

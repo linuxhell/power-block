@@ -332,9 +332,31 @@ function toggleDetails(row, e) {
     row.append(d);
 }
 
+// The tab to test on: the row's tab if it still shows that site, else any
+// open tab of that site.
+async function tabForEntry(e) {
+    const site = siteOf(hostOf(e?.data?.initiator || e?.data?.url || '')) || siteOf(hostOf(e?.msg || ''));
+    const ok = tb => tb && /^https?:/.test(tb.url || '') && (site === '' || siteOf(hostOf(tb.url)).endsWith(site) || site.endsWith(siteOf(hostOf(tb.url))));
+    if ( e && e.tabId >= 0 ) {
+        const tb = await webext.tabs.get(e.tabId).catch(( ) => null);
+        if ( ok(tb) ) { return tb.id; }
+    }
+    const sel = parseInt($('#tabFilter').value, 10);
+    if ( Number.isInteger(sel) ) {
+        const tb = await webext.tabs.get(sel).catch(( ) => null);
+        if ( ok(tb) ) { return tb.id; }
+    }
+    const all = await webext.tabs.query({});
+    const tb = all.find(ok);
+    return tb ? tb.id : null;
+}
+
 async function reloadTabOf(e) {
-    const id = e.tabId >= 0 ? e.tabId : parseInt($('#tabFilter').value, 10);
-    if ( Number.isInteger(id) ) { await webext.tabs.reload(id).catch(( ) => {}); }
+    const id = await tabForEntry(e);
+    if ( id === null ) { return; }
+    const tb = await webext.tabs.update(id, { active: true }).catch(( ) => null);
+    if ( tb ) { await webext.windows.update(tb.windowId, { focused: true }).catch(( ) => {}); }
+    await webext.tabs.reload(id, { bypassCache: true }).catch(( ) => {});
 }
 
 /******************************************************************************/
@@ -429,9 +451,13 @@ $('#ruleDialog').addEventListener('close', async ( ) => {
     if ( c === null ) { return; }
     if ( dlg.returnValue === 'test' ) {
         const e = entryById(dlg.dataset.entry);
-        const tabId = e && e.tabId >= 0 ? e.tabId : parseInt($('#tabFilter').value, 10);
-        if ( Number.isInteger(tabId) === false ) { return; }
-        await send({ what: 'pb:previewRule', rule: c.rule, tabId });
+        const tabId = await tabForEntry(e);
+        if ( tabId === null ) { toast(t('r.noTab')); return; }
+        // jump to the site right away, so the reload is seen as it happens
+        const tb = await webext.tabs.update(tabId, { active: true }).catch(( ) => null);
+        if ( tb ) { webext.windows.update(tb.windowId, { focused: true }).catch(( ) => {}); }
+        const r = await send({ what: 'pb:previewRule', rule: c.rule, tabId });
+        if ( r?.ok !== true ) { toast(`${t('p.failed')}: ${r?.error || '?'}`); return; }
         showPreviewBar({ rule: c.rule, tabId });
         return;
     }
@@ -457,7 +483,7 @@ $('#previewKeep').addEventListener('click', async ( ) => {
     showPreviewBar(null);
     await loadMyRules();
     renderAll();
-    if ( r?.ok ) { toast(t('r.created'), t('r.reload'), ( ) => webext.tabs.reload(parseInt($('#previewBar').dataset.tab, 10))); }
+    if ( r?.ok ) { toast(t('r.created'), t('r.reload'), ( ) => webext.tabs.reload(parseInt($('#previewBar').dataset.tab, 10), { bypassCache: true })); }
 });
 $('#previewDiscard').addEventListener('click', async ( ) => {
     await send({ what: 'pb:discardPreview', reload: true });
@@ -481,9 +507,14 @@ function connect() {
     port = webext.runtime.connect({ name: 'pb-logger' });
     port.onMessage.addListener(msg => {
         if ( msg.what === 'backlog' ) {
-            entries.length = 0;
-            entries.push(...msg.entries);
-            renderAll();
+            // merge: a reconnect (service worker restart) must never blank the list
+            const known = new Set(entries.map(e => `${e.id}|${e.t}`));
+            const fresh = msg.entries.filter(e => known.has(`${e.id}|${e.t}`) === false);
+            if ( fresh.length || entries.length === 0 ) {
+                entries.push(...fresh);
+                entries.sort((a, b) => a.t - b.t || a.id - b.id);
+                renderAll();
+            }
         } else if ( msg.what === 'event' ) {
             addEntry(msg.entry);
         }
@@ -857,8 +888,18 @@ $('#stateTab').addEventListener('change', renderState);
 await fillTabSelectors();
 await loadMyRules();
 showPreviewBar(await send({ what: 'pb:getPreview' }));
+// NOT async: a listener returning a promise would answer (with undefined)
+// every message sent by other extension pages, e.g. the popup's.
+webext.runtime.onMessage.addListener(msg => {
+    if ( msg?.what !== 'pb:previewChanged' ) { return; }
+    (async ( ) => {
+        showPreviewBar(await send({ what: 'pb:getPreview' }));
+        await loadMyRules();
+        renderAll();
+    })();
+});
 connect();
-setInterval(( ) => { try { port.postMessage({ what: 'ping' }); } catch { } }, 20000);
+setInterval(( ) => { try { port.postMessage({ what: 'ping' }); } catch { } }, 10000);
 if ( params.get('diagnose') ) { showView('diag'); }
 webext.tabs.onUpdated.addListener((id, info) => { if ( info.status === 'complete' ) { fillTabSelectors(); } });
 webext.tabs.onRemoved.addListener(fillTabSelectors);
