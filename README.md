@@ -2,95 +2,102 @@
 
 # Power Block
 
-Bloqueador de conteúdo baseado no **uBlock Origin**, com recursos que o uBO não tem:
+**English** · [Português (Brasil)](README.pt-BR.md) · [简体中文](README.zh-CN.md) · [Website](https://linuxhell.github.io/power-block/)
 
-- **Detecção de anti-adblock.** O popup mostra o nome do anti-adblock do site (AntiAdBlockCore, Admiral, BlockAdBlock, FuckAdBlock, Google Funding Choices, Sourcepoint, Blockthrough, Ad-Shield e outros) e diz se ele está bloqueando a página naquele momento.
-- **Botão "Neutralizar".** Um clique cria uma regra **em Meus filtros**, num bloco marcado que você pode remover quando quiser. Além da regra, ativa nesse site um motor anti-anti-adblock: iscas falsas, requisições-isca "bem-sucedidas", stubs de FuckAdBlock/BlockAdBlock e remoção de paredes. Esse motor funciona até sem a permissão de *user scripts*.
-- **Coletor** (o *logger* do uBO, agora também no Lite): mostra tudo o que o site carregou, uma linha por requisição. Bloqueados ficam em **vermelho escuro**, permitidos em verde e redirecionados em âmbar, sempre com **a regra e a lista** que agiram.
-- **Regras sem sintaxe.** Cada linha do Coletor tem **"Criar regra"**, com opções em frases simples ("Bloquear tudo de *x* só neste site", "Liberar *x* neste site", "Esconder este elemento"…). O Power Block escreve a regra técnica, mostra uma prévia e a coloca em **Meus filtros** e em **Minhas regras**. Linhas afetadas por uma regra sua ganham **"Desfazer regra"**.
-- **Idiomas:** português (Brasil), English e 简体中文 para **toda** a extensão (Power Block e a interface do uBO/uBO Lite). Escolha no popup, no painel ou no Coletor.
-- **Diagnóstico do site em um .zip.** O site é recarregado com um gravador que registra iscas checadas, timers e eval anti-adblock, erros de JS e CSP, paredes, bloqueios de rede, estado de todos os filtros, HTML e captura de tela. O arquivo `RESUMO.md` já traz os achados automáticos. Anexe o .zip numa issue para a correção sair numa versão nova.
-- **Seletor de elementos reforçado.** Funciona em sites hostis como filecatchers.com e fcportables.com (veja [Correções em relação ao uBO](#correções-em-relação-ao-ubo)).
-- **Restaurar clique direito e cópia** por site.
-- **Atualização automática** da extensão e dos filtros.
-- Os filtros são **os mesmos do uBlock Origin**, atualizados do mesmo jeito.
+A content blocker built on **uBlock Origin**, with features uBO doesn't have:
 
-| Sabor | Navegadores | Base |
+- **Anti-adblock detection.** The popup shows the name of the site's anti-adblock (AntiAdBlockCore, Admiral, BlockAdBlock, FuckAdBlock, Google Funding Choices, Sourcepoint, Blockthrough, Ad-Shield and others) and whether it is blocking the page right now.
+- **"Neutralize" button.** One click writes a rule **in My filters**, inside a marked block you can remove at any time. It also turns on an anti-anti-adblock engine for that site: fake baits, "successful" bait requests, FuckAdBlock/BlockAdBlock stubs and wall removal. The engine works even without the *user scripts* permission.
+- **Collector** (uBO's *logger*, now in Lite too): everything the site loaded, one line per request. Blocked in **dark red**, allowed in green, redirected in amber, always with **the rule and the list** that acted.
+- **Rules without syntax.** Every Collector line has **"Create rule"**, with options written as plain sentences ("Block everything from *x* on this site only", "Allow *x* on this site", "Hide this element"…). Power Block writes the technical rule, lets you test it on the real page first, and saves it in **My filters** and **My rules**. Lines affected by one of your rules get **"Undo rule"**.
+- **Languages:** English, Português (Brasil) and 简体中文 across the **whole** extension (Power Block and the uBO / uBO Lite interface). Pick one in the popup, the dashboard or the Collector.
+- **Site diagnosis in a .zip.** The site is reloaded with a recorder that logs checked baits, anti-adblock timers and eval, JS and CSP errors, walls, network blocks, the state of every filter, the HTML and a screenshot. `RESUMO.md` already contains the automatic findings. Attach the .zip to an issue so the fix ships in a new version.
+- **Hardened element picker.** Works on hostile sites such as filecatchers.com and fcportables.com (see [Fixes over uBO](#fixes-over-ubo)).
+- **Restore right click and copy** per site.
+- **Automatic updates** of the extension and the filters.
+- The filter lists are **the same as uBlock Origin's**, updated the same way.
+
+| Flavor | Browsers | Based on |
 |---|---|---|
-| **Power Block Lite** (MV3) | Chrome, Edge, Brave, Vivaldi, Opera e outros Chromium | uBO Lite |
-| **Power Block** (MV2, completo) | Firefox e derivados | uBlock Origin |
+| **Power Block Lite** (MV3) | Chrome, Edge, Brave, Vivaldi, Opera and other Chromium browsers | uBO Lite |
+| **Power Block** (MV2, complete) | Firefox and derivatives | uBlock Origin |
 
-## Instalação
+## Install
 
 ### Power Block Lite (Chromium)
 
-**Opção A: atualização nativa (Linux, recomendado).** O navegador instala e atualiza o .crx sozinho, sem modo desenvolvedor:
+**Option A: native updates (Linux, recommended).** The browser installs and updates the .crx on its own, without developer mode:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/linuxhell/power-block/main/tools/updater/install-chrome-policy-linux.sh
 bash install-chrome-policy-linux.sh
 ```
 
-**Opção B: sem empacotar + atualizador (Linux, macOS, Windows).**
+**Option B: unpacked + updater (Linux, macOS, Windows).**
 
-1. Rode o atualizador uma vez. Ele baixa a versão mais nova para uma pasta fixa:
-   - Linux/macOS: `tools/updater/pb-update.sh` (pasta `~/.local/share/power-block-lite`). Depois rode `pb-update.sh --install-timer`.
-   - Windows: `powershell -ExecutionPolicy Bypass -File tools\updater\pb-update.ps1`. Depois rode o mesmo comando com `-InstallTask`.
-2. Abra `chrome://extensions`, ative o **Modo do desenvolvedor** e use **Carregar sem compactação** apontando para essa pasta.
-3. A partir daí o atualizador troca os arquivos e o Power Block percebe a versão nova e **se recarrega sozinho**.
+1. Run the updater once. It downloads the newest version into a fixed folder:
+   - Linux/macOS: `tools/updater/pb-update.sh` (folder `~/.local/share/power-block-lite`). Then run `pb-update.sh --install-timer`.
+   - Windows: `powershell -ExecutionPolicy Bypass -File tools\updater\pb-update.ps1`. Then run the same command with `-InstallTask`.
+2. Open `chrome://extensions`, turn on **Developer mode** and use **Load unpacked** on that folder.
+3. From then on the updater replaces the files, and Power Block notices the new version and **reloads itself**.
 
-> Para que as regras `##+js(...)` de Meus filtros funcionem no Lite, ative **"Permitir scripts de usuário"** em `chrome://extensions` → Power Block Lite → Detalhes. O neutralizador do Power Block funciona mesmo sem isso.
+> For `##+js(...)` rules in My filters to work in Lite, enable **"Allow user scripts"** in `chrome://extensions` → Power Block Lite → Details. The Power Block neutralizer works even without it.
 
 ### Power Block (Firefox)
 
-Instale o `.xpi` assinado da página de [Releases](https://github.com/linuxhell/power-block/releases). Ele traz `update_url`, então o Firefox se atualiza sozinho. As listas de filtros se atualizam como no uBO.
+Install the signed `.xpi` from [Releases](https://github.com/linuxhell/power-block/releases). It carries an `update_url`, so Firefox updates it automatically. Filter lists update just like in uBO.
 
-## Como usar o "Neutralizar"
+## Using "Neutralize"
 
-1. Entre no site. Se houver anti-adblock, o ícone fica com o selo vermelho e o popup mostra o nome dele.
-2. Clique em **Neutralizar**. A página recarrega já sem a parede.
-3. Para desfazer, use o botão no popup ou apague o bloco `! ▶ Power Block · neutralizar · …` em **Painel → Meus filtros**. Os seletores cosméticos aparecem na lista por site.
-4. Se o site continuar bloqueando, clique em **Diagnosticar**. O .zip gerado mostra exatamente o mecanismo usado.
+1. Open the site. If it has an anti-adblock, the icon shows a red badge and the popup shows its name.
+2. Click **Neutralize**. The page reloads without the wall.
+3. To undo, use the button in the popup or delete the `! ▶ Power Block · neutralize · …` block in **Dashboard → My filters**. Cosmetic selectors appear in the per-site list.
+4. If the site keeps blocking, click **Diagnose**. The generated .zip shows exactly which mechanism is being used.
 
-## Correções em relação ao uBO
+## Fixes over uBO
 
-| Problema no uBO / uBO Lite | No Power Block |
+| Problem in uBO / uBO Lite | In Power Block |
 |---|---|
-| O seletor e o zapper **não abrem em sites `http://`**, porque `crypto.randomUUID()` só existe em contexto seguro. Afeta o uBO Lite e o uBO completo. | O identificador é gerado com `getRandomValues`. |
-| O seletor seleciona o **overlay transparente de popunder** que cobre a página inteira, ou não seleciona nada. | O teste de clique atravessa esses "pega-cliques". |
-| O seletor **ignora elementos com `pointer-events:none`**. | Esses elementos podem ser selecionados. |
-| O site **remove ou esconde a interface do seletor**, que fecha ou nunca aparece. | A interface fica no *top layer* (popover), protegida contra remoção e recolocada se o site mexer nela. |
-| O site bloqueia o clique direito, então não há como abrir o seletor. | Há atalhos de teclado (Alt+Shift+B, Alt+Shift+Z, Alt+Shift+L), item no menu de contexto e o interruptor "Restaurar clique direito". |
-| No uBO Lite, o botão "Relatar" manda o problema para o repositório do uBO. | Abre o diagnóstico .zip do Power Block. |
+| The picker and zapper **don't open on `http://` sites**, because `crypto.randomUUID()` only exists in secure contexts. Affects both uBO Lite and full uBO. | The identifier is generated with `getRandomValues`. |
+| The picker selects the **transparent popunder overlay** covering the whole page, or nothing at all. | The hit test goes through those click-catchers. |
+| The picker **ignores elements with `pointer-events:none`**. | Those elements can be selected. |
+| The site **removes or hides the picker UI**, which closes or never shows up. | The UI lives in the *top layer* (popover), is guarded against removal and put back if the site touches it. |
+| The site blocks right click, so there is no way to open the picker. | Keyboard shortcuts (Alt+Shift+B, Alt+Shift+Z, Alt+Shift+L), a context menu item and the "Restore right click" switch. |
+| In uBO Lite, the "Report" button sends the problem to uBO's repository. | It opens Power Block's .zip diagnosis. |
 
-## Desempenho
+## Performance
 
-O Power Block não deixa nenhum processo rodando em segundo plano:
+Power Block leaves nothing running in the background:
 
-- O detector faz algumas varreduras nos primeiros segundos da página (cerca de 1 ms cada) e depois fica parado.
-- A observação de rede do log só é ligada enquanto a janela do log ou um diagnóstico está aberto.
-- O neutralizador só é injetado nos sites que você neutralizou.
+- The detector runs a few scans during the page's first seconds (about 1 ms each) and then stops.
+- Network observation for the Collector is only on while a Collector window or a diagnosis is open.
+- The neutralizer is only injected into sites you neutralized.
 
-## Como o projeto é construído
+## How it is built
 
-O Power Block é uma **camada** sobre os builds oficiais:
+Power Block is a **layer** on top of the official builds:
 
-- `core/pb/`: código do Power Block compartilhado pelos dois sabores (detector, assinaturas, neutralizador, log, diagnóstico, zip, atualizador).
-- `targets/lite`, `targets/full`: adaptadores para o uBO Lite e para o uBO.
-- `tools/build.mjs`: copia o build upstream intacto, adiciona o Power Block e aplica **patches ancorados**. Se o upstream mudar e um patch não encaixar, o build **falha** em vez de gerar uma versão quebrada.
-- `.github/workflows/release.yml`: roda a cada 6 horas. Se houver build novo do upstream, gera o Power Block com os filtros mais recentes, roda os testes num Chromium real, publica a release e atualiza `updates/` (atualização automática). Se quebrar, abre uma issue.
+- `core/pb/`: Power Block code shared by both flavors (detector, signatures, neutralizer, Collector, diagnosis, zip, updater, translations).
+- `targets/lite`, `targets/full`: adapters for uBO Lite and uBO.
+- `tools/build.mjs`: copies the upstream build untouched, adds Power Block and applies **anchored patches**. If upstream changes and a patch no longer fits, the build **fails** instead of producing a broken version.
+- `.github/workflows/release.yml`: runs every 6 hours. When there is a new upstream build, it builds Power Block with the latest filters, runs the tests in a real Chromium, publishes the release and updates `updates/` (automatic updates). If something breaks, it opens an issue.
+- `docs/`: the website, served by GitHub Pages.
 
 ```bash
-tools/dev.sh all --test   # build local dos dois sabores + testes E2E
+tools/dev.sh all --test   # local build of both flavors + E2E tests
 ```
 
-Assinaturas novas de anti-adblock vão em `core/pb/signatures.js`.
+New anti-adblock signatures go in `core/pb/signatures.js`.
 
-### Segredos opcionais do repositório
+### Optional repository secrets
 
-- `CRX_PRIVATE_KEY`: chave PEM que assina o `.crx` e fixa o ID `afjjblfgnlindlmdlmbnkfcjaedgdepl`. Necessária para a opção A.
-- `AMO_JWT_ISSUER` e `AMO_JWT_SECRET`: credenciais da API do addons.mozilla.org, para assinar o `.xpi` (canal *unlisted*).
+- `CRX_PRIVATE_KEY`: PEM key that signs the `.crx` and pins the ID `afjjblfgnlindlmdlmbnkfcjaedgdepl`. Required for option A.
+- `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`: addons.mozilla.org API credentials, used to sign the `.xpi` (*unlisted* channel).
 
-## Licença e créditos
+## Support the project
 
-GPLv3. O Power Block é um derivado do [uBlock Origin e do uBO Lite](https://github.com/gorhill/uBlock), de Raymond Hill e colaboradores. As listas de filtros vêm do uBlock Origin, EasyList, EasyPrivacy, Peter Lowe e outras, com seus respectivos autores. Os problemas do Power Block devem ser relatados **aqui**, não nos repositórios do uBO.
+Power Block has no ads, trackers or sponsored allow-lists. If it helps you, you can donate via PayPal to **jv12802@gmail.com** ([donate](https://www.paypal.com/donate/?business=jv12802%40gmail.com&no_recurring=0&currency_code=USD)).
+
+## License and credits
+
+GPLv3. Power Block is a derivative of [uBlock Origin and uBO Lite](https://github.com/gorhill/uBlock) by Raymond Hill and contributors. Filter lists come from uBlock Origin, EasyList, EasyPrivacy, Peter Lowe and others, with their respective authors. Please report Power Block problems **here**, not in the uBO repositories.

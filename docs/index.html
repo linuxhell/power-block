@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power Block — the ad blocker that takes down anti-adblock walls</title>
+<meta name="description" content="Power Block is a free, open-source ad blocker based on uBlock Origin. It detects anti-adblock walls, neutralizes them in one click, and lets you create rules without learning filter syntax.">
+<meta property="og:title" content="Power Block">
+<meta property="og:description" content="The ad blocker that takes down “disable your ad blocker” walls. Based on uBlock Origin. Free and open source.">
+<meta property="og:image" content="img/collector.webp">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+<header class="top">
+    <a class="brand" href="#" aria-label="Power Block">
+        <img src="img/logo.svg" alt="" width="32" height="32">
+        <span>Power Block</span>
+    </a>
+    <nav aria-label="Main">
+        <a href="#features" data-i18n="nav.features">What it does</a>
+        <a href="#rules" data-i18n="nav.rules">Rules</a>
+        <a href="#install" data-i18n="nav.install">Install</a>
+        <a href="#donate" data-i18n="nav.donate">Donate</a>
+        <a href="https://github.com/linuxhell/power-block">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="pt" aria-pressed="false">PT</button>
+    </div>
+</header>
+
+<main id="main">
+
+<!-- Hero: the thing itself — a wall coming down -->
+<section class="hero">
+    <div class="hero-copy">
+        <h1 data-i18n="hero.title">The ad blocker that takes down the “disable your ad blocker” wall.</h1>
+        <p class="lede" data-i18n="hero.lede">Power Block is uBlock Origin with a second job: it recognizes the anti-adblock script a site uses, tells you its name, and removes it in one click. Everything it does is visible, explained and reversible.</p>
+        <div class="cta">
+            <a class="btn btn-red" id="dl-lite" href="https://github.com/linuxhell/power-block/releases">
+                <span data-i18n="cta.lite">Get it for Chrome, Edge, Brave</span>
+                <small id="dl-lite-ver" data-i18n="cta.latest">latest version</small>
+            </a>
+            <a class="btn btn-ghost" id="dl-full" href="https://github.com/linuxhell/power-block/releases">
+                <span data-i18n="cta.full">Get it for Firefox</span>
+                <small id="dl-full-ver" data-i18n="cta.soon">coming soon</small>
+            </a>
+        </div>
+        <p class="fine" data-i18n="hero.fine">Free and open source (GPLv3). No account, no telemetry, no “acceptable ads”.</p>
+    </div>
+
+    <div class="demo" aria-label="Interactive demonstration">
+        <div class="demo-browser">
+            <div class="demo-bar"><span></span><span></span><span></span><em>downloads-example.com</em></div>
+            <div class="demo-page">
+                <div class="demo-site">
+                    <div class="ds-title"></div>
+                    <div class="ds-line"></div><div class="ds-line"></div><div class="ds-line short"></div>
+                    <div class="ds-card"></div>
+                    <div class="ds-line"></div><div class="ds-line short"></div>
+                </div>
+                <div class="demo-wall" id="demoWall">
+                    <div class="wall-box">
+                        <strong data-i18n="demo.wallTitle">Ad blocker detected</strong>
+                        <p data-i18n="demo.wallText">Please disable your ad blocker to continue reading this site.</p>
+                        <span class="wall-btn" data-i18n="demo.wallBtn">I’ve disabled it</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="demo-popup">
+            <div class="pp-head"><img src="img/logo.svg" alt="" width="20" height="20"> Power Block</div>
+            <div class="pp-status" id="demoStatus">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>
+                <div>
+                    <b>AntiAdBlockCore</b>
+                    <span id="demoStatusText" data-i18n="demo.blocking">Is blocking the page right now.</span>
+                </div>
+            </div>
+            <button type="button" class="pp-btn" id="demoBtn" data-i18n="demo.neutralize">Neutralize</button>
+        </div>
+        <ol class="demo-log" id="demoLog" aria-live="polite"></ol>
+    </div>
+</section>
+
+<!-- Features -->
+<section id="features" class="features">
+    <h2 data-i18n="f.title">What it does that uBlock Origin doesn’t</h2>
+
+    <article class="feat">
+        <div class="feat-text">
+            <h3 data-i18n="f1.h">Names the anti-adblock, then neutralizes it</h3>
+            <p data-i18n="f1.p">Power Block recognizes AntiAdBlockCore, Admiral, BlockAdBlock, FuckAdBlock, Google Funding Choices, Sourcepoint, Blockthrough, Ad-Shield and more, even when they hide behind the site’s own domain. One click on “Neutralize” writes a rule you can see and undo, and switches on an engine that fools the detector instead of fighting it.</p>
+            <p class="note" data-i18n="f1.n">Tested on the real walls of filecatchers.com and fcportables.com, where uBlock Origin loses.</p>
+        </div>
+        <figure class="shot shot-tall"><img src="img/popup.webp" width="273" height="482" alt="Power Block popup naming AntiAdBlockCore with a Neutralize button" loading="lazy"></figure>
+    </article>
+
+    <article class="feat">
+        <div class="feat-text">
+            <h3 data-i18n="f2.h">The Collector: everything a site loaded, in plain sight</h3>
+            <p data-i18n="f2.p">One line per request. Blocked in dark red, allowed in green, redirected in amber, each with the rule and the list that decided it. uBlock Origin Lite has no logger at all; Power Block Lite has this one.</p>
+        </div>
+        <figure class="shot"><img src="img/collector.webp" width="1280" height="800" alt="The Collector listing requests, blocked ones in dark red" loading="lazy"></figure>
+    </article>
+
+    <article class="feat">
+        <div class="feat-text">
+            <h3 data-i18n="f3.h">Test a rule on the real page before keeping it</h3>
+            <p data-i18n="f3.p">“Test on the site” applies the rule temporarily, takes you to the page and reloads it without cache. A bar on the page itself asks you to keep it or discard it.</p>
+        </div>
+        <figure class="shot"><img src="img/preview.webp" width="1280" height="800" alt="Rule preview bar with Keep rule and Discard buttons" loading="lazy"></figure>
+    </article>
+
+    <article class="feat">
+        <div class="feat-text">
+            <h3 data-i18n="f4.h">An element picker that works on hostile sites</h3>
+            <p data-i18n="f4.p">uBlock’s picker opens under anti-adblock walls, selects invisible overlays and fails on every plain http:// page. Power Block’s picker sits above everything, sees through transparent click-catchers and comes back if a site tries to remove it.</p>
+        </div>
+        <figure class="shot"><img src="img/picker.webp" width="1280" height="800" alt="Element picker shown above an anti-adblock wall" loading="lazy"></figure>
+    </article>
+
+    <ul class="more">
+        <li><b data-i18n="m1.h">Diagnosis in a .zip.</b> <span data-i18n="m1.p">When a site still wins, one button records what it does and writes a report with automatic findings.</span></li>
+        <li><b data-i18n="m2.h">Updates itself.</b> <span data-i18n="m2.p">New filter lists from uBlock Origin are rebuilt, tested in a real browser and released every few hours.</span></li>
+        <li><b data-i18n="m3.h">Three languages.</b> <span data-i18n="m3.p">English, Português (Brasil) and 简体中文 across the whole extension.</span></li>
+        <li><b data-i18n="m4.h">Right click back.</b> <span data-i18n="m4.p">Restore right click, text selection and copy on sites that block them.</span></li>
+    </ul>
+</section>
+
+<!-- Rules without syntax: interactive -->
+<section id="rules" class="rules">
+    <div class="rules-copy">
+        <h2 data-i18n="r.title">Rules in plain words</h2>
+        <p data-i18n="r.p">In uBlock Origin you write <code>||ads.example.net^$script,domain=site.com</code>. In Power Block you click “Create rule” on the line that bothers you and pick a sentence. The rule is written for you and appears in My rules, with an undo button.</p>
+    </div>
+    <div class="rules-play">
+        <p class="rp-q" data-i18n="r.q">What do you want to do with <b>ads.example.net</b>?</p>
+        <fieldset>
+            <legend class="vh" data-i18n="r.legend">Choose an action</legend>
+            <label><input type="radio" name="rp" value="0" checked> <span data-i18n="r.o0">Block everything from it on this site only</span></label>
+            <label><input type="radio" name="rp" value="1"> <span data-i18n="r.o1">Block only its scripts on this site</span></label>
+            <label><input type="radio" name="rp" value="2"> <span data-i18n="r.o2">Block it on every site</span></label>
+            <label><input type="radio" name="rp" value="3"> <span data-i18n="r.o3">Allow it on this site (if blocking broke something)</span></label>
+        </fieldset>
+        <div class="rp-out"><span data-i18n="r.out">Rule Power Block writes</span><code id="rpRule">||ads.example.net^$domain=site.com</code></div>
+    </div>
+</section>
+
+<!-- Install: a real sequence, so numbered -->
+<section id="install" class="install">
+    <h2 data-i18n="i.title">Install</h2>
+    <div class="install-cols">
+        <div>
+            <h3 data-i18n="i.lite">Chrome, Edge, Brave, Vivaldi, Opera</h3>
+            <p class="sub" data-i18n="i.liteSub">Power Block Lite (Manifest V3), based on uBO Lite.</p>
+            <ol>
+                <li data-i18n="i.l1">Download the latest .zip and unzip it into a folder you will keep.</li>
+                <li data-i18n="i.l2">Open the extensions page (chrome://extensions or edge://extensions) and turn on Developer mode.</li>
+                <li data-i18n="i.l3">Click “Load unpacked” and choose the folder.</li>
+                <li data-i18n="i.l4">Optional: in the extension details, enable “Allow user scripts” so script rules work too.</li>
+            </ol>
+        </div>
+        <div>
+            <h3 data-i18n="i.full">Firefox</h3>
+            <p class="sub" data-i18n="i.fullSub">Power Block (complete, Manifest V2), based on uBlock Origin.</p>
+            <ol>
+                <li data-i18n="i.f1">Download the signed .xpi file.</li>
+                <li data-i18n="i.f2">Open it with Firefox and confirm the installation.</li>
+                <li data-i18n="i.f3">Firefox keeps it updated from then on.</li>
+            </ol>
+        </div>
+    </div>
+    <p class="fine" data-i18n="i.why">Why not the Chrome Web Store? Store review is slow, and Power Block ships fixes the same day a site changes its anti-adblock.</p>
+</section>
+
+<!-- Comparison -->
+<section class="compare">
+    <h2 data-i18n="c.title">Next to uBO Lite</h2>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th></th><th>uBO Lite</th><th>Power Block Lite</th></tr></thead>
+        <tbody>
+            <tr><th scope="row" data-i18n="c.r1">Same uBlock Origin filter lists</th><td class="y">✓</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r2">Names the anti-adblock on the page</th><td class="n">—</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r3">One-click neutralization, undoable</th><td class="n">—</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r4">Logger (Collector)</th><td class="n">—</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r5">Create rules without syntax, with live preview</th><td class="n">—</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r6">Element picker on http:// pages and under walls</th><td class="n">—</td><td class="y">✓</td></tr>
+            <tr><th scope="row" data-i18n="c.r7">Site diagnosis report (.zip)</th><td class="n">—</td><td class="y">✓</td></tr>
+        </tbody>
+    </table>
+    </div>
+</section>
+
+<!-- Donate -->
+<section id="donate" class="donate">
+    <div>
+        <h2 data-i18n="d.title">Keep Power Block independent</h2>
+        <p data-i18n="d.p">Power Block has no ads, no trackers and no sponsored allow-lists. Anti-adblock vendors change every week; donations pay for the time it takes to keep up.</p>
+    </div>
+    <div class="donate-box">
+        <a class="btn btn-red" id="paypal" href="https://www.paypal.com/donate/?business=jv12802%40gmail.com&amp;no_recurring=0&amp;currency_code=USD" data-i18n="d.btn">Donate with PayPal</a>
+        <p class="donate-mail"><span data-i18n="d.or">PayPal e-mail:</span> <b id="mail">jv12802@gmail.com</b> <button type="button" id="copyMail" data-i18n="d.copy">Copy</button></p>
+    </div>
+</section>
+
+</main>
+
+<footer>
+    <p data-i18n="foot.p1">Power Block is free software under the GNU GPLv3, built on uBlock Origin and uBO Lite by Raymond Hill and contributors. Filter lists belong to their authors. Please report Power Block problems on our GitHub, not to the uBlock Origin team.</p>
+    <p><a href="https://github.com/linuxhell/power-block" data-i18n="foot.src">Source code</a> · <a href="https://github.com/linuxhell/power-block/issues" data-i18n="foot.issues">Report a problem</a> · <a href="https://github.com/linuxhell/power-block/releases" data-i18n="foot.rel">All releases</a></p>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
