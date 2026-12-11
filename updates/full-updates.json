@@ -1,7 +1,13 @@
 {
   "addons": {
     "power-block@linuxhell": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.77.4.10",
+          "update_link": "https://github.com/linuxhell/power-block/releases/download/full-v1.77.4.10/power-block_1.77.4.10.firefox.signed.xpi",
+          "update_hash": "sha256:680e380b8da715c49b4773b996cd85668330b2306a9c11d3853d82a4c96a5d51"
+        }
+      ]
     }
   }
 }
