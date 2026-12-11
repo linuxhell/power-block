@@ -336,6 +336,7 @@ function renderRelease() {
     if (release.full) {
         dlFull.href = release.full.url;
         dlFull.removeAttribute('aria-disabled');
+        dlFull.removeAttribute('tabindex');
         dlFullVer.textContent = JS[lang].version(release.full.version);
     } else {
         dlFull.setAttribute('aria-disabled', 'true');
