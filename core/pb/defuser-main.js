@@ -17,6 +17,7 @@
          as successful for the page (fetch, XHR, <script>/<img> onerror).
       4. Common "canRunAds"-style flags are pre-set.
       5. alert()/confirm() nags about ad blockers are swallowed.
+      6. AntiAdBlockCore's rotating first-party fallback loader never loads.
     Everything is wrapped so Function.prototype.toString still looks native.
 
 *******************************************************************************/
@@ -260,6 +261,44 @@ W.addEventListener('error', ev => {
     report('error-to-load', url);
     setTimeout(( ) => { try { t.dispatchEvent(new Event('load')); } catch { } }, 1);
 }, true);
+
+/******************************************************************************/
+// 6. AntiAdBlockCore rotating first-party fallback loader
+//    (/i3mn68/chunk.<16hex>.js?ver=6.5.0 and its daily-changing variants).
+//    Newer bootstraps no longer honour window.__tlx, so the fallback is
+//    stopped by URL: the script fails to load, the bootstrap tries its other
+//    candidates, gives up and remembers that for a while.
+
+const FALLBACK_RE = /^\/[a-z0-9][0-9][a-z0-9]{2}[0-9][a-z0-9]\/[^\/?]*[0-9a-f]{16}[^\/?]*\?(?:ver|version|src)=/;
+const isFallbackLoader = value => {
+    let u;
+    try { u = new URL(String(value), document.baseURI); } catch { return false; }
+    const page = location.hostname.replace(/^www\./, '');
+    if ( u.hostname !== page && u.hostname.endsWith(`.${page}`) === false && u.hostname !== location.hostname ) { return false; }
+    return FALLBACK_RE.test(u.pathname + u.search);
+};
+const DEAD_SRC = 'about:invalid#pb-blocked';
+try {
+    const proto = HTMLScriptElement.prototype;
+    const desc = getOwnPropertyDescriptor(proto, 'src');
+    if ( desc && desc.set ) {
+        defineProperty(proto, 'src', {
+            ...desc,
+            set: cloak(function(v) {
+                if ( isFallbackLoader(v) ) { report('fallback-loader-blocked', v); v = DEAD_SRC; }
+                return Reflect_apply(desc.set, this, [ v ]);
+            }, desc.set),
+        });
+    }
+    const setAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = cloak(function(name, value) {
+        if ( this instanceof HTMLScriptElement && String(name).toLowerCase() === 'src' && isFallbackLoader(value) ) {
+            report('fallback-loader-blocked', value);
+            value = DEAD_SRC;
+        }
+        return Reflect_apply(setAttr, this, [ name, value ]);
+    }, setAttr);
+} catch { }
 
 /******************************************************************************/
 // 5. Nag dialogs

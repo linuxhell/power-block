@@ -61,6 +61,19 @@ function patch(file, label, anchor, replacement) {
     console.log(`  patched: ${label}`);
 }
 
+// For upstream bugs Power Block fixes: once upstream ships its own fix
+// (detected by `fixedWhen` no longer matching), the patch is skipped
+// instead of failing the build.
+function patchUnlessFixed(file, label, fixedWhen, anchor, replacement) {
+    const s = read(file);
+    const stillBuggy = typeof fixedWhen === 'string' ? s.includes(fixedWhen) : fixedWhen.test(s);
+    if ( stillBuggy === false ) {
+        console.log(`  skipped: ${label} (fixed upstream)`);
+        return;
+    }
+    patch(file, label, anchor, replacement);
+}
+
 function patchJSON(file, fn) {
     const j = JSON.parse(read(file));
     fn(j);
@@ -255,7 +268,7 @@ function buildLite() {
     const overlay = path.join(outDir, 'js/scripting/tool-overlay.js');
     // BUG upstream: crypto.randomUUID() only exists in secure contexts, so the
     // picker and zapper silently failed on every plain http:// site.
-    patch(overlay, 'picker: works on http:// pages',
+    patchUnlessFixed(overlay, 'picker: works on http:// pages', 'crypto.randomUUID()',
         "secretAttr: `z${self.crypto.randomUUID().replaceAll('-', '').slice(16)}`,",
         "secretAttr: `z${Array.from(self.crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')}`,");
     patch(overlay, 'picker: host/hit-test CSS',
@@ -337,7 +350,7 @@ function buildFull() {
 
     // Picker hardening in uBO's epicker (same fixes as Lite)
     const ep = path.join(outDir, 'js/scriptlets/epicker.js');
-    patch(ep, 'epicker: works on http:// pages',
+    patchUnlessFixed(ep, 'epicker: works on http:// pages', 'crypto.randomUUID()',
         "const pickerUniqueId = `z${self.crypto.randomUUID().replaceAll('-', '').slice(16)}`;",
         "const pickerUniqueId = `z${Array.from(self.crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')}`;");
     patch(ep, 'epicker: smarter hit-test',

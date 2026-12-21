@@ -186,6 +186,8 @@ const overlayRoot = function(el) {
     return best;
 };
 
+const shadowHost = el => el instanceof Element && el.localName.includes('-') && pbc.shadowOf(el) !== null;
+
 pbc.isAabcHost = function(el) {
     const m = /^([a-z0-9]{3,6})-([a-z0-9]{3,8})$/.exec(el?.localName || '');
     return m !== null && el.hasAttribute(`data-${m[1]}${m[2]}-h`);
@@ -208,6 +210,12 @@ pbc.findWalls = function() {
         for ( const el of document.querySelectorAll(
             'dialog[open],[id*="adblock" i],[class*="adblock" i],[id*="ad-block" i],[class*="ad-block" i],[id*="adb-" i],[class*="adb-" i]'
         ) ) { candidates.add(el); }
+    } catch { }
+    // Custom-element shadow hosts attached at the top of the document
+    try {
+        for ( const el of document.querySelectorAll('html > *, body > *') ) {
+            if ( shadowHost(el) ) { candidates.add(el); }
+        }
     } catch { }
     for ( const sig of sigs.list ) {
         for ( const sel of sig.dom || [] ) {
@@ -233,9 +241,13 @@ pbc.findWalls = function() {
     }
     for ( const el of candidates ) {
         if ( el instanceof Element === false ) { continue; }
-        const rootEl = overlayRoot(el) || (el.localName === 'dialog' ? el : null);
+        const rootEl = overlayRoot(el) || (el.localName === 'dialog' || shadowHost(el) ? el : null);
         if ( rootEl === null || walls.has(rootEl) ) { continue; }
-        if ( pbc.isVisible(rootEl) === false && pbc.coverage(rootEl) < 0.3 ) { continue; }
+        // Small centered modals without a backdrop (AntiAdBlockCore since
+        // 2026-12) cover ~10% of the viewport: accept them when they live in
+        // a custom element's shadow root and their text is a wall's text.
+        const minCover = shadowHost(rootEl) ? 0.02 : 0.3;
+        if ( pbc.isVisible(rootEl) === false && pbc.coverage(rootEl) < minCover ) { continue; }
         const special = rootEl.localName === 'dialog' || rootEl.localName.includes('-');
         const text = pbc.textOf(rootEl, special ? 8000 : 3000);
         if ( text.length > (special ? 7900 : 2500) ) { continue; } // article, not a modal

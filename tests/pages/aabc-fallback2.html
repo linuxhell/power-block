@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="antiadblockcore-verification" content="arZW8iChrKPdqJb1TUBCReGR">
+<title>AntiAdBlockCore 2026-12-21 (fallback sem __tlx, parede pequena)</title>
+<!-- loader on the CNAME host: blocked by uBO lists in real life (404 here) -->
+<script async id="ca8e7888-js" src="http://z9snqc.fb2.test/4245c2/4b7ea0/main.fb71facc6f58dac3.mjs"></script>
+</head><body><h1>Portable App</h1><p>Conteúdo.</p><div style="height:2000px"></div>
+<script>
+/* same decision logic as the real bootstrap of 2026-12-21 (deobfuscated):
+   it trusts only an expando the loader sets on its own <script>, never __tlx */
+!function(){
+  var wW_ = document.getElementById('ca8e7888-js'), done = 0;
+  function ZAc(){
+    if (done) return; done = 1;
+    try { if (wW_ ? (wW_._a8e788 || 0) === wW_.src : ((window.__tlm || 0).stage || window.__tlx)) return; } catch (e) {}
+    try { if (+localStorage.getItem('_f780') > Date.now()) return; } catch (e) {}
+    var H = ['/i3mn68/chunk.0123456789abcdef.js?ver=6.5.0', '/i3mn68/main-0123456789abcdef.min.js?ver=6.5.0'], i = 0;
+    (function LCD(){
+      if (i >= H.length) { try { localStorage.setItem('_f780', Date.now() + 600000); } catch (e) {} return; }
+      var s = Document.prototype.createElement.call(document, 'script'); s.async = true;
+      s.addEventListener('error', LCD);
+      s.addEventListener('load', function(){ if ((s._82e14f || 0) === s.src || (self.__tlm || 0).stage) return; LCD(); });
+      s.src = H[i++]; document.head.appendChild(s);
+    })();
+  }
+  if (wW_) { wW_.addEventListener('error', function(){ setTimeout(ZAc, 50); }); wW_.addEventListener('load', function(){ setTimeout(ZAc, 50); }); }
+  setTimeout(ZAc, 6000);
+}();
+</script>
+</body></html>

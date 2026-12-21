@@ -54,13 +54,24 @@ const signatures = [
         customDom: 'aabcHost',
         dom: [ '[id^="aabc-" i]', '[class*="aabc-" i]', '[id*="antiadblockcore" i]' ],
         neutralize: {
-            network: [ '||antiadblockcore.com^' ],
+            network: [
+                '||antiadblockcore.com^',
+                // Rotating first-party fallback loader (changes daily), e.g.
+                // /i3mn68/chunk.f60206d74150649e.js?ver=6.5.0
+                // /n7nv6s/polyfill.<16hex>.js?ver=5.9.2
+                // /<6>/main-<16hex>.min.js, /<6>/<16hex>_Bundle.js?version=,
+                // /<6>/core.<16hex>.mjs?src=/cdn-cgi/…, /<6>/<16hex>?ver=
+                '/^https?:\\/\\/[^\\/]+\\/[a-z0-9][0-9][a-z0-9]{2}[0-9][a-z0-9]\\/[^\\/?]*[0-9a-f]{16}[^\\/?]*\\?(?:ver|version|src)=/$script',
+            ],
             // block the site's own CNAME'd loader host found as evidence
             blockScriptHosts: true,
             // The inline bootstrap re-loads AntiAdBlockCore from a rotating
             // first-party path when the CNAME loader is blocked (which uBO's
             // own lists already do) — that fallback is why uBO "fails" on
-            // filecatchers/fcportables. It bails out when window.__tlx exists.
+            // filecatchers/fcportables. Old bootstraps bail out when
+            // window.__tlx exists; newer ones (2026-12-21) only trust an
+            // expando set by the loader on its own <script>, so the fallback
+            // is also blocked by URL (network rule above + defuser hook).
             scriptlets: [
                 'set-constant, __tlx, true',
                 'abort-current-script, document.createElement, antiadblockcore',
@@ -314,6 +325,8 @@ const signatures = [
 // elements that look like overlays/modals, never against article text.
 const wallText = new RegExp([
     'ad[\\s-]?block(?:er|ers|ing)?',
+    'blocking ads',
+    'bloqueando (?:os )?an[úu]ncios',
     'bloqueador(?:es)? de (?:an[úu]ncios|publicidade|propaganda|anuncios)',
     'desativ\\w* (?:o |seu |o seu )?bloqueador',
     'desactiv\\w* (?:tu |el |su )?bloqueador',

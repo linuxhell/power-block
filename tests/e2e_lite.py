@@ -59,7 +59,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}, MAP fb2.test 127.0.0.1:{PORT}, MAP *.fb2.test 127.0.0.1:{PORT}, MAP small.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -275,6 +275,45 @@ with sync_playwright() as p:
     covered = p5.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
     fallback_ran = p5.evaluate("!!window.__tlm")
     check('após neutralizar: fallback não roda, sem parede', not covered and not fallback_ran, f'covered={covered} tlm={fallback_ran}')
+
+    print('\n[9c] AntiAdBlockCore 2026-12-21: fallback ignora __tlx + parede pequena sem fundo')
+    p6 = ctx.new_page()
+    p6.goto('http://fb2.test/aabc-fallback2.html')
+    time.sleep(4)
+    covered = p6.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('sem neutralizar: fallback novo mostra a parede pequena', covered)
+    tid6 = tab_id('aabc-fallback2')
+    msg({'what': 'pb:rescan', 'tabId': tid6})
+    time.sleep(0.5)
+    st = msg({'what': 'pb:getTabState', 'tabId': tid6})
+    walls6 = (st.get('report') or {}).get('walls') or []
+    check('detector reconhece a parede pequena sem fundo', len(walls6) > 0, json.dumps(walls6)[:200])
+    r = msg({'what': 'pb:neutralize', 'tabId': tid6})
+    net6 = r.get('rules', {}).get('network', [])
+    check('regra bloqueia o carregador reserva rotativo', any('[0-9a-f]{16}' in x for x in net6), json.dumps(net6)[:300])
+    p6.evaluate("localStorage.clear()")
+    p6.reload()
+    time.sleep(8)
+    covered = p6.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    fallback_ran = p6.evaluate("!!window.__tlm")
+    check('após neutralizar: carregador reserva não roda, sem parede', not covered and not fallback_ran, f'covered={covered} tlm={fallback_ran}')
+    p6.screenshot(path=f'{OUT}/9c-aabc-2026-12-21.png')
+    p6.close()
+
+    print('\n[9d] parede pequena sem fundo que volta com outro nome')
+    p7 = ctx.new_page()
+    p7.goto('http://small.test/aabc-small.html')
+    time.sleep(2)
+    tid7 = tab_id('aabc-small')
+    msg({'what': 'pb:rescan', 'tabId': tid7})
+    msg({'what': 'pb:neutralize', 'tabId': tid7})
+    p7.reload()
+    time.sleep(6)
+    covered = p7.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    remounted = p7.evaluate("!!window.__aabcRemounted")
+    check('parede pequena escondida, inclusive depois de remontada', not covered, f'covered={covered} remounted={remounted}')
+    p7.screenshot(path=f'{OUT}/9d-small-wall.png')
+    p7.close()
 
     print('\n[10] parede que se defende (estilo inline re-aplicado)')
     p4 = ctx.new_page()
