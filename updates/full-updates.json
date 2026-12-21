@@ -3,9 +3,9 @@
     "power-block@linuxhell": {
       "updates": [
         {
-          "version": "1.77.4.10",
-          "update_link": "https://github.com/linuxhell/power-block/releases/download/full-v1.77.4.10/power-block_1.77.4.10.firefox.signed.xpi",
-          "update_hash": "sha256:680e380b8da715c49b4773b996cd85668330b2306a9c11d3853d82a4c96a5d51"
+          "version": "1.78.0.12",
+          "update_link": "https://github.com/linuxhell/power-block/releases/download/full-v1.78.0.12/power-block_1.78.0.12.firefox.signed.xpi",
+          "update_hash": "sha256:d1bacdd94625828a0ee3fe6c573465d6fd21e1a040c458c488365d8bec22c8f1"
         }
       ]
     }

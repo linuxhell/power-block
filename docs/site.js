@@ -214,7 +214,11 @@ for (const el of nodes) { EN[el.dataset.i18n] = el.innerHTML; }
 
 let lang = 'en';
 const DESC_EN = document.querySelector('meta[name="description"]')?.content || '';
-let release = { lite: null, full: null };
+const bundledRelease = id => {
+    const link = document.getElementById(id);
+    return { url: link.href, version: link.dataset.version };
+};
+const release = { lite: bundledRelease('dl-lite'), full: bundledRelease('dl-full') };
 
 const LANGS = ['en', 'pt', 'zh'];
 const tx = k => (DICT[lang] && DICT[lang][k] !== undefined ? DICT[lang][k] : EN[k]);
@@ -352,17 +356,13 @@ async function fetchReleases() {
     const list = await res.json();
     for (const rel of list) {
         if (rel.draft || rel.prerelease) { continue; }
-        const tag = rel.tag_name || '';
-        if (!release.lite && tag.startsWith('lite-v')) {
-            const a = rel.assets.find(x => /\.zip$/i.test(x.name));
-            if (a) { release.lite = { url: a.browser_download_url, version: tag.slice(6) }; }
-        }
-        if (!release.full && tag.startsWith('full-v')) {
-            /* Only a Mozilla-signed build is offered: Firefox refuses unsigned ones. */
-            const a = rel.assets.find(x => /\.signed\.xpi$/i.test(x.name) || /signed.*\.xpi$/i.test(x.name));
-            if (a) { release.full = { url: a.browser_download_url, version: tag.slice(6) }; }
-        }
-        if (release.lite && release.full) { break; }
+        const match = /^(lite|full)-v(\d+(?:\.\d+){3})$/.exec(rel.tag_name);
+        if (!match) { continue; }
+        const [, kind, version] = match;
+        if (version.localeCompare(release[kind].version, 'en', { numeric: true }) < 0) { continue; }
+        const pattern = kind === 'lite' ? /\.chromium\.zip$/i : /\.signed\.xpi$/i;
+        const asset = rel.assets.find(a => pattern.test(a.name));
+        if (asset) { release[kind] = { url: asset.browser_download_url, version }; }
     }
     renderRelease();
 }

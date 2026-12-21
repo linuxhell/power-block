@@ -19,7 +19,7 @@
 <meta property="og:site_name" content="Power Block">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Power Block","applicationCategory":"BrowserApplication","operatingSystem":"Chrome, Edge, Brave, Firefox","description":"Free, open-source ad blocker based on uBlock Origin that detects and neutralizes anti-adblock walls.","url":"https://linuxhell.github.io/power-block/","downloadUrl":"https://github.com/linuxhell/power-block/releases","license":"https://www.gnu.org/licenses/gpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"inLanguage":["en","pt-BR","zh-CN"]}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Power Block","applicationCategory":"BrowserApplication","operatingSystem":"Chrome, Edge, Brave, Firefox","description":"Free, open-source ad blocker based on uBlock Origin that detects and neutralizes anti-adblock walls.","url":"https://linuxhell.github.io/power-block/","downloadUrl":["https://github.com/linuxhell/power-block/releases/download/lite-v2026.1218.1630.12/power-block-lite_2026.1218.1630.12.chromium.zip", "https://github.com/linuxhell/power-block/releases/download/full-v1.78.0.12/power-block_1.78.0.12.firefox.signed.xpi"],"license":"https://www.gnu.org/licenses/gpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"inLanguage":["en","pt-BR","zh-CN"]}
 </script>
 
 <link rel="icon" type="image/png" href="img/favicon.png">
@@ -59,13 +59,13 @@
         <h1 data-i18n="hero.title">The ad blocker that takes down the “disable your ad blocker” wall.</h1>
         <p class="lede" data-i18n="hero.lede">Power Block is uBlock Origin with a second job: it recognizes the anti-adblock script a site uses, tells you its name, and removes it in one click. Everything it does is visible, explained and reversible.</p>
         <div class="cta">
-            <a class="btn btn-red" id="dl-lite" href="https://github.com/linuxhell/power-block/releases">
+            <a class="btn btn-red" id="dl-lite" data-version="2026.1218.1630.12" href="https://github.com/linuxhell/power-block/releases/download/lite-v2026.1218.1630.12/power-block-lite_2026.1218.1630.12.chromium.zip">
                 <span data-i18n="cta.lite">Get it for Chrome, Edge, Brave</span>
-                <small id="dl-lite-ver" data-i18n="cta.latest">latest version</small>
+                <small id="dl-lite-ver">v2026.1218.1630.12</small>
             </a>
-            <a class="btn btn-ghost" id="dl-full" href="https://github.com/linuxhell/power-block/releases">
+            <a class="btn btn-ghost" id="dl-full" data-version="1.78.0.12" href="https://github.com/linuxhell/power-block/releases/download/full-v1.78.0.12/power-block_1.78.0.12.firefox.signed.xpi">
                 <span data-i18n="cta.full">Get it for Firefox</span>
-                <small id="dl-full-ver" data-i18n="cta.soon">coming soon</small>
+                <small id="dl-full-ver">v1.78.0.12</small>
             </a>
         </div>
         <p class="fine" data-i18n="hero.fine">Free and open source (GPLv3). No account, no telemetry, no “acceptable ads”.</p>
@@ -234,6 +234,6 @@
     <p><a href="https://github.com/linuxhell/power-block" data-i18n="foot.src">Source code</a> · <a href="https://github.com/linuxhell/power-block/issues" data-i18n="foot.issues">Report a problem</a> · <a href="https://github.com/linuxhell/power-block/releases" data-i18n="foot.rel">All releases</a></p>
 </footer>
 
-<script src="site.js"></script>
+<script src="site.js?v=20261221"></script>
 </body>
 </html>
