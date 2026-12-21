@@ -8,7 +8,7 @@ Serves tests/pages on 127.0.0.1:8765 and maps fake hostnames to it, so the
 "hostile" pages behave like the real anti-adblock sites (random ids, bait,
 network bait, click-catchers, DOM-removal of injected UI, no right click).
 """
-import http.server, os, socketserver, sys, threading, time, json, tempfile, shutil
+import faulthandler, http.server, os, socketserver, sys, threading, time, json, tempfile, shutil
 from playwright.sync_api import sync_playwright
 
 EXT = os.path.abspath(sys.argv[1])
@@ -33,6 +33,7 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 results = []
 def check(name, cond, detail=''):
+    faulthandler.dump_traceback_later(90, repeat=True)
     results.append((name, bool(cond), detail))
     print(('  PASS ' if cond else '  FAIL ') + name + (f'  [{detail}]' if detail else ''), flush=True)
 
@@ -47,6 +48,8 @@ def wait_for(fn, timeout=10, step=0.25):
         time.sleep(step)
     return fn()
 
+# Show the pending Playwright call in CI even if the renderer stops handling timers.
+faulthandler.dump_traceback_later(90, repeat=True)
 profile = tempfile.mkdtemp(prefix='pb-prof-')
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(
@@ -71,7 +74,21 @@ with sync_playwright() as p:
     ext = ctx.new_page()
     ext.goto(f'chrome-extension://{ext_id}/pb/logger.html')
     def msg(m):
-        return ext.evaluate('m => chrome.runtime.sendMessage(m)', m)
+        return ext.evaluate("""async m => {
+            let timer;
+            try {
+                return await Promise.race([
+                    chrome.runtime.sendMessage(m),
+                    new Promise((_, reject) => {
+                        timer = setTimeout(() => reject(new Error(
+                            '20s sem resposta: ' + m.what + ' tabId=' + m.tabId
+                        )), 20000);
+                    }),
+                ]);
+            } finally {
+                clearTimeout(timer);
+            }
+        }""", m)
     def tab_id(host):
         return ext.evaluate("h => chrome.tabs.query({}).then(ts => (ts.find(t => (t.url||'').includes(h))||{}).id)", host)
 
@@ -291,6 +308,7 @@ with sync_playwright() as p:
     r = msg({'what': 'pb:neutralize', 'tabId': tid6})
     net6 = r.get('rules', {}).get('network', [])
     check('regra bloqueia o carregador reserva rotativo', any('[0-9a-f]{16}' in x for x in net6), json.dumps(net6)[:300])
+    check('reconhece o loader .mjs no subdomínio rotativo', '||z9snqc.fb2.test^' in net6, json.dumps(net6)[:300])
     p6.evaluate("localStorage.clear()")
     p6.reload()
     time.sleep(8)
@@ -311,7 +329,7 @@ with sync_playwright() as p:
     time.sleep(6)
     covered = p7.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
     remounted = p7.evaluate("!!window.__aabcRemounted")
-    check('parede pequena escondida, inclusive depois de remontada', not covered, f'covered={covered} remounted={remounted}')
+    check('parede pequena escondida, inclusive depois de remontada', remounted and not covered, f'covered={covered} remounted={remounted}')
     p7.screenshot(path=f'{OUT}/9d-small-wall.png')
     p7.close()
 
@@ -331,10 +349,22 @@ with sync_playwright() as p:
     }} }}).then(r => r[0].result)""")
     p4.screenshot(path=f'{OUT}/10-picker-over-wall.png')
     check('seletor fica ACIMA da parede anti-adblock', on_top)
-    p4.keyboard.press('Escape')
-    msg({'what': 'pb:rescan', 'tabId': tid4})
-    msg({'what': 'pb:neutralize', 'tabId': tid4})
-    p4.reload()
+    # Dispose of the picker (including its extension frame) before testing
+    # neutralization. Escape is asynchronous and can leave the picker active.
+    print('  [10] fechando a aba do seletor', flush=True)
+    p4.close()
+    p4 = ctx.new_page()
+    p4.goto('http://shadow.test/shadow-wall.html')
+    p4.wait_for_function("document.elementFromPoint(innerWidth/2, innerHeight/2)?.localName.includes('-')", timeout=10000)
+    tid4 = tab_id('shadow.test')
+    print(f'  [10] pb:rescan tabId={tid4}', flush=True)
+    scan4 = msg({'what': 'pb:rescan', 'tabId': tid4})
+    check('nova aba contém a parede antes de neutralizar', bool((scan4.get('report') or {}).get('walls')))
+    print(f'  [10] pb:neutralize tabId={tid4}', flush=True)
+    result4 = msg({'what': 'pb:neutralize', 'tabId': tid4})
+    check('neutralização confirmada na nova aba', result4.get('ok'), str(result4.get('error', '')))
+    print('  [10] recarregando após neutralização', flush=True)
+    p4.reload(timeout=20000)
     time.sleep(5)
     top = p4.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName")
     scroll = p4.evaluate("getComputedStyle(document.body).overflowY")

@@ -4,5 +4,12 @@
 <title>AntiAdBlockCore: parede pequena sem fundo</title>
 <script src="/wall-lib.js"></script>
 </head><body><h1>Portable App</h1><p>Conteúdo.</p><div style="height:2000px"></div>
-<script>setTimeout(function(){ window.__showAabcWall({ small: true, remount: true }); }, 600);</script>
+<script>
+setTimeout(function(){ window.__showAabcWall({ small: true }); }, 600);
+// Recreate the wall even if the first host was hidden instead of detached.
+setTimeout(function(){
+  window.__showAabcWall({ small: true });
+  window.__aabcRemounted = 1;
+}, 2500);
+</script>
 </body></html>

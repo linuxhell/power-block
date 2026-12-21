@@ -19,6 +19,32 @@ const { pbc } = self;
 if ( pbc === undefined ) { return; }
 
 const removed = new WeakSet();
+const recovered = new WeakSet();
+
+// A wall can restore its inline style or win the cascade from inside a
+// closed shadow root. Only escalate when a later scan still sees the wall.
+function recoverWall(w) {
+    const el = w.el;
+    if ( w.role !== 'wall' || recovered.has(el) || !el.isConnected ) { return false; }
+    if ( !pbc.isAabcHost(el) && !document.querySelector('meta[name="antiadblockcore-verification" i]') ) { return false; }
+    const shadow = pbc.shadowOf(el);
+    if ( !shadow || !el.localName.includes('-') || pbc.coverage(el) < 0.02 ) { return false; }
+    recovered.add(el);
+    try {
+        // Leave the host attached so removal observers do not respawn it.
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(':host { display: none !important; }');
+        shadow.adoptedStyleSheets = [ ...shadow.adoptedStyleSheets, sheet ];
+    } catch {
+        // Some browsers restrict cross-world access to adopted stylesheets.
+        for ( const child of shadow.children ) {
+            child.style?.setProperty('display', 'none', 'important');
+        }
+    }
+    pbc.send({ what: 'pb:event', source: 'cleanup', kind: 'wall-retry',
+        detail: w.selector, url: location.href, selector: w.selector });
+    return true;
+}
 let count = 0;
 let lastCSS = '';
 
@@ -40,8 +66,17 @@ function sweep(reason) {
     }
     let hit = false;
     for ( const w of walls ) {
-        if ( removed.has(w.el) ) { continue; }
+        if ( removed.has(w.el) ) {
+            if ( recoverWall(w) ) { hit = true; }
+            continue;
+        }
         removed.add(w.el);
+        if ( w.role === 'wall' && w.el.localName.includes('-') ) {
+            setTimeout(( ) => {
+                if ( w.el.isConnected && !recovered.has(w.el) &&
+                     pbc.nativeStyle(w.el)?.display !== 'none' ) { sweep('verify'); }
+            }, 600);
+        }
         w.el.style.setProperty('display', 'none', 'important');
         try { if ( w.el.matches(':popover-open') ) { w.el.hidePopover(); } } catch { }
         try { if ( w.el.localName === 'dialog' && w.el.open ) { w.el.close(); } } catch { }
@@ -80,7 +115,23 @@ const start = ( ) => {
     observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'style', 'class' ] });
     // Anti-adblocks may strike late (AntiAdBlockCore fallback: ~20s); stay
     // alert for two minutes, then go idle to keep the page fast.
-    setTimeout(( ) => observer.disconnect(), 120000);
+    setTimeout(( ) => {
+        observer.disconnect();
+        // Keep a cheap watch for new top-level hosts after the full scan
+        // window. Ordinary changes deeper in the page no longer trigger it.
+        if ( count || document.querySelector('meta[name="antiadblockcore-verification" i]') ) {
+            const late = new MutationObserver(records => {
+                if ( timer !== undefined ) { return; }
+                for ( const record of records ) {
+                    if ( !Array.from(record.addedNodes).some(el => el.localName?.includes('-')) ) { continue; }
+                    timer = setTimeout(( ) => { timer = undefined; sweep('late-host'); }, 250);
+                    break;
+                }
+            });
+            late.observe(document.documentElement, { childList: true });
+            if ( document.body ) { late.observe(document.body, { childList: true }); }
+        }
+    }, 120000);
     for ( const t of [ 1000, 3000, 6000, 12000, 18000, 25000, 35000 ] ) {
         setTimeout(( ) => sweep(`t+${t}`), t);
     }

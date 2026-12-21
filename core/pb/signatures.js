@@ -45,6 +45,7 @@ const signatures = [
         // Only counted when served from a random-looking subdomain of the
         // site itself (avoids matching ordinary hashed CDN bundles)
         scriptSrcFirstParty: [
+            '^https?://[a-z0-9]{4,8}\\.[^/]+/[0-9a-f]{6}/[0-9a-f]{6}/main\\.[0-9a-f]{16}\\.mjs(?:[?#]|$)',
             '^https?://[a-z0-9]{4,8}\\.[^/]+/(?:[0-9a-f]{6}/[0-9a-f]{6}/main\\.)?[0-9a-f]{16}\\.min\\.js',
             '^https?://[a-z0-9]{4,8}\\.[^/]+/r/(?:ads|pagead|adframe)/[a-z]{2}[0-9a-f]{8,14}\\.js',
         ],

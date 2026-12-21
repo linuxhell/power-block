@@ -86,11 +86,12 @@ jobs:
           echo "lite $LITE_VERSION → $NEED_LITE | full $FULL_VERSION → $NEED_FULL"
 
       - name: End-to-end tests (real Chromium)
+        timeout-minutes: 15
         if: env.NEED_LITE == 'yes'
         run: |
           pip install --quiet playwright
           python -m playwright install --with-deps chromium
-          python tests/e2e_lite.py dist/power-block-lite.chromium
+          python -u -X faulthandler tests/e2e_lite.py dist/power-block-lite.chromium
         env:
           PB_TEST_OUT: test-output
 
