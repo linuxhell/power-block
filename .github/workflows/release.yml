@@ -146,7 +146,8 @@ jobs:
           git config user.name "power-block-bot"
           git config user.email "power-block-bot@users.noreply.github.com"
           echo "{\"lite\":\"$LITE_VERSION\",\"full\":\"$FULL_VERSION\",\"uboTag\":\"$UBO_TAG\"}" > updates/latest.json
-          git add updates
+          node tools/update-site.mjs || echo "::warning::links de reserva do site não atualizados"
+          git add updates docs/index.html
           git commit -m "Release lite $LITE_VERSION / full $FULL_VERSION [skip ci]" || exit 0
           git push
 
