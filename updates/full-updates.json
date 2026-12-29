@@ -3,8 +3,8 @@
     "power-block@linuxhell": {
       "updates": [
         {
-          "version": "1.78.2.12",
-          "update_link": "https://github.com/linuxhell/power-block/releases/download/full-v1.78.2.12/power-block_1.78.2.12.firefox.signed.xpi"
+          "version": "1.78.2.13",
+          "update_link": "https://github.com/linuxhell/power-block/releases/download/full-v1.78.2.13/power-block_1.78.2.13.firefox.signed.xpi"
         }
       ]
     }
