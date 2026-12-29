@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="antiadblockcore-verification" content="arZW8iChrKPdqJb1TUBCReGR">
+<title>AntiAdBlockCore 2026-12-29 (fallback disfarçado de WordPress)</title>
+<!-- loader on the CNAME host: blocked by uBO lists in real life (404 here) -->
+<script async id="ca8e7888-js" src="http://z9snqc.fb3.test/4245c2/4b7ea0/main.fb71facc6f58dac3.m%6As"></script>
+</head><body><h1>Portable App</h1><p>Conteúdo.</p><div style="height:2000px"></div>
+<script src="/ok.js?ver=1"></script>
+<script>
+/* same decision logic as the real bootstrap of 2026-12-29 (deobfuscated).
+   ?nomark: a future one that no longer honours the <html> expando */
+!function(){
+  var js = document.getElementById('ca8e7888-js'), done = 0, H = document.documentElement;
+  var mark = function(){ return !/nomark/.test(location.search) && Object.keys(H).some(function(k){ return location.href === H[k] && k[0] === '_' && k.length === 7; }); };
+  function run(){
+    if (done) return; done = 1;
+    if (mark()) return;
+    try { if (js ? !!js.src && js._a8e788 === js.src : (window.__tlm || 0).stage) return; } catch (e) {}
+    try { if (+localStorage.getItem('_f780') > Date.now()) return; } catch (e) {}
+    var U = [`/${`w`}p${`-`}c${`o`}n${`t`}e${`n`}t${`/`}t${`h`}e${`m`}e${`s`}/${`d`}e${`m`}o${`/`}i${`n`}c${`l`}u${`d`}e${`s`}/${`n`}a${`v`}i${`g`}a${`t`}i${`o`}n${`/`}a${`s`}s${`e`}t${`s`}/${`j`}s${`/`}p${`a`}r${`s`}e${`r`}-${`a`}v${`a`}t${`a`}r${`.`}m${`i`}n${`.`}j${`s`}?${`v`}e${`r`}=${`1`}7${`9`}2${`2`}7${`7`}4${`6`}0`,
+      `/${`w`}p${`-`}i${`n`}c${`l`}u${`d`}e${`s`}/${`j`}s${`/`}d${`e`}v${`/`}p${`a`}n${`e`}l${`-`}s${`e`}t${`t`}i${`n`}g${`s`}.${`m`}i${`n`}.${`j`}s${`?`}v${`e`}r${`=`}5${`2`}b${`b`}5${`2`}b${`c`}6${`9`}0${`1`}`], i = 0;
+    (function next(){
+      if (i >= U.length) { try { localStorage.setItem('_f780', Date.now() + 600000); } catch (e) {} return; }
+      var s = Document.prototype.createElement.call(document, 'script'); s.async = true;
+      s.addEventListener('error', next);
+      s.addEventListener('load', function(){ if ((window.__tlm || 0).stage || mark()) return; next(); });
+      s.src = location.origin + U[i++]; document.head.appendChild(s);
+    })();
+  }
+  if (js) { js.addEventListener('error', function(){ setTimeout(run, 50); }); js.addEventListener('load', function(){ setTimeout(run, 50); }); }
+  setTimeout(run, 6000);
+}();
+</script>
+<script>
+/* an ordinary script added by the site must keep working */
+(function(){ var s = document.createElement('script'); s.src = '/ok.js?ver=2'; document.head.appendChild(s); })();
+</script>
+</body></html>

@@ -53,6 +53,22 @@ export function createUpdater({ flavor, store, logEvent }) {
         };
     }
 
+    // The package this kind of install can actually use. A Firefox release
+    // without a signed .xpi (or a Chromium one without .crx, for managed
+    // installs) must not be announced: the browser would never install it.
+    const packageOf = rel => {
+        const wanted = installType === 'development'
+            ? (flavor === 'lite' ? /\.chromium\.zip$/i : /\.firefox\.zip$/i)
+            : (flavor === 'lite' ? /\.crx$/i : /\.signed\.xpi$/i);
+        return (rel.assets || []).find(a => wanted.test(a.name));
+    };
+
+    // The system keeps notifications around after the update is done
+    async function dropStaleNotice() {
+        if ( (await getState()).available ) { return; }
+        try { await webext.notifications.clear('pb-update'); } catch { }
+    }
+
     async function diskCheck() {
         await ready;
         if ( installType !== 'development' ) { return false; }
@@ -89,18 +105,18 @@ export function createUpdater({ flavor, store, logEvent }) {
                 if ( rel.draft || rel.prerelease ) { continue; }
                 const m = new RegExp(`^${flavor}-v(.+)$`).exec(rel.tag_name || '');
                 if ( m === null ) { continue; }
+                const asset = packageOf(rel);
+                if ( asset === undefined ) { continue; }
                 if ( best === null || compareVersions(m[1], best.version) > 0 ) {
-                    best = { version: m[1], rel };
+                    best = { version: m[1], rel, asset };
                 }
             }
             st.checkedAt = Date.now();
             st.error = null;
-            if ( best ) {
-                st.latest = best.version;
-                st.url = best.rel.html_url;
-                const asset = (best.rel.assets || []).find(a => /\.zip$/.test(a.name) && a.name.includes(flavor));
-                st.asset = asset ? asset.browser_download_url : null;
-            }
+            // No usable release any more: forget the one seen before
+            st.latest = best ? best.version : null;
+            st.url = best ? best.rel.html_url : null;
+            st.asset = best ? best.asset.browser_download_url : null;
             await store.set('pb.update', st);
         } catch (e) {
             st.checkedAt = Date.now();
@@ -113,8 +129,10 @@ export function createUpdater({ flavor, store, logEvent }) {
             if ( installType !== 'development' ) {
                 try { await webext.runtime.requestUpdateCheck(); } catch { }
             } else if ( await diskCheck() === false ) {
-                notify(state);
+                await notify(state);
             }
+        } else {
+            await dropStaleNotice();
         }
         return state;
     }
@@ -136,6 +154,11 @@ export function createUpdater({ flavor, store, logEvent }) {
 
     async function apply() {
         const state = await getState();
+        // e.g. a click on a notification older than the last update
+        if ( state.available === false ) {
+            await dropStaleNotice();
+            return { ok: true, upToDate: true };
+        }
         if ( installType !== 'development' ) {
             try {
                 const r = await webext.runtime.requestUpdateCheck();
@@ -172,6 +195,7 @@ export function createUpdater({ flavor, store, logEvent }) {
                 webext.runtime.reload();
             });
         } catch { }
+        dropStaleNotice();
         setTimeout(diskCheck, 15000);
     }
 

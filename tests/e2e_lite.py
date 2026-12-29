@@ -8,7 +8,7 @@ Serves tests/pages on 127.0.0.1:8765 and maps fake hostnames to it, so the
 "hostile" pages behave like the real anti-adblock sites (random ids, bait,
 network bait, click-catchers, DOM-removal of injected UI, no right click).
 """
-import faulthandler, http.server, os, socketserver, sys, threading, time, json, tempfile, shutil
+import faulthandler, http.server, os, socketserver, subprocess, sys, threading, time, json, tempfile, shutil
 from playwright.sync_api import sync_playwright
 
 EXT = os.path.abspath(sys.argv[1])
@@ -48,6 +48,10 @@ def wait_for(fn, timeout=10, step=0.25):
         time.sleep(step)
     return fn()
 
+print('\n[0] aviso de versão nova')
+upd = subprocess.run(['node', os.path.join(os.path.dirname(PAGES), 'updater_test.mjs')], capture_output=True, text=True)
+check('só avisa quando há versão realmente nova e instalável', upd.returncode == 0, (upd.stdout + upd.stderr).strip().replace('\n', ' | ')[:900])
+
 # Show the pending Playwright call in CI even if the renderer stops handling timers.
 faulthandler.dump_traceback_later(90, repeat=True)
 profile = tempfile.mkdtemp(prefix='pb-prof-')
@@ -62,7 +66,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}, MAP fb2.test 127.0.0.1:{PORT}, MAP *.fb2.test 127.0.0.1:{PORT}, MAP small.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}, MAP fb2.test 127.0.0.1:{PORT}, MAP *.fb2.test 127.0.0.1:{PORT}, MAP fb3.test 127.0.0.1:{PORT}, MAP *.fb3.test 127.0.0.1:{PORT}, MAP small.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -332,6 +336,27 @@ with sync_playwright() as p:
     check('parede pequena escondida, inclusive depois de remontada', remounted and not covered, f'covered={covered} remounted={remounted}')
     p7.screenshot(path=f'{OUT}/9d-small-wall.png')
     p7.close()
+
+    print('\n[9e] AntiAdBlockCore 2026-12-29: fallback disfarçado de arquivo do WordPress')
+    p8 = ctx.new_page()
+    p8.goto('http://fb3.test/aabc-fallback3.html')
+    time.sleep(5)
+    covered = p8.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('sem neutralizar: fallback disfarçado mostra a parede', covered)
+    tid8 = tab_id('aabc-fallback3')
+    msg({'what': 'pb:rescan', 'tabId': tid8})
+    msg({'what': 'pb:neutralize', 'tabId': tid8})
+    # ?nomark: bootstrap that ignores the <html> expando → stopped by its URL
+    for label, query in (('marca no <html>', ''), ('URL embaralhada', '?nomark')):
+        p8.evaluate("localStorage.clear()")
+        p8.goto('http://fb3.test/aabc-fallback3.html' + query)
+        time.sleep(8)
+        covered = p8.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+        ran = p8.evaluate("!!window.__tlm")
+        ok = p8.evaluate("window.__ok")
+        check(f'após neutralizar ({label}): fallback não roda, sem parede', not covered and not ran, f'covered={covered} tlm={ran}')
+        check(f'scripts normais do site continuam ({label})', ok == 2, f'ok={ok}')
+    p8.close()
 
     print('\n[10] parede que se defende (estilo inline re-aplicado)')
     p4 = ctx.new_page()

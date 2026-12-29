@@ -135,6 +135,11 @@ const start = ( ) => {
     for ( const t of [ 1000, 3000, 6000, 12000, 18000, 25000, 35000 ] ) {
         setTimeout(( ) => sweep(`t+${t}`), t);
     }
+    // Some walls wait for the tab to be looked at before (re)appearing
+    document.addEventListener('visibilitychange', ( ) => {
+        if ( document.visibilityState !== 'visible' ) { return; }
+        for ( const t of [ 250, 1000, 2500, 5000 ] ) { setTimeout(( ) => sweep('visible'), t); }
+    });
 };
 
 if ( document.readyState === 'loading' ) {

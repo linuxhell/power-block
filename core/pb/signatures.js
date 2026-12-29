@@ -73,6 +73,8 @@ const signatures = [
             // window.__tlx exists; newer ones (2026-12-21) only trust an
             // expando set by the loader on its own <script>, so the fallback
             // is also blocked by URL (network rule above + defuser hook).
+            // Since 2026-12-29 (fcportables.com) the fallback poses as normal
+            // WordPress files, so the defuser stops the bootstrap itself.
             scriptlets: [
                 'set-constant, __tlx, true',
                 'abort-current-script, document.createElement, antiadblockcore',

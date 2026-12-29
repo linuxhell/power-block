@@ -629,23 +629,31 @@ async function screenshot(tabId) {
         if ( tb.active && tb.status === 'complete' ) { break; }
         await sleep(150);
     }
-    await sleep(500);
+    await sleep(1500);
     const dataURL = await send({ what: 'pb:captureTab', tabId });
+    // The recording runs with the tab in the background; some walls only show
+    // up once the tab is looked at, so check again while it is in front.
+    let walls = [];
+    try {
+        const [ r ] = await webext.scripting.executeScript({ target: { tabId },
+            func: ( ) => self.pbc ? self.pbc.findWalls().map(w => ({ role: w.role, selector: w.selector, text: w.text })) : [] });
+        walls = r?.result || [];
+    } catch { }
     if ( me ) {
         await webext.tabs.update(me.id, { active: true });
         try { await webext.windows.update(me.windowId, { focused: true }); } catch { }
     }
-    if ( typeof dataURL !== 'string' ) { return null; }
+    if ( typeof dataURL !== 'string' ) { return { png: null, walls }; }
     const bin = atob(dataURL.split(',')[1]);
     const out = new Uint8Array(bin.length);
     for ( let i = 0; i < bin.length; i++ ) { out[i] = bin.charCodeAt(i); }
-    return out;
+    return { png: out, walls };
 }
 
 /******************************************************************************/
 // Automatic findings (RESUMO.md)
 
-function analyze(rec, snap, st, extState) {
+function analyze(rec, snap, st, extState, lateWalls = []) {
     const ev = rec?.events || [];
     const out = [];
     const net = ev.filter(e => e.src === 'net' && e.tabId === rec.tabId);
@@ -654,6 +662,11 @@ function analyze(rec, snap, st, extState) {
     const ruled = net.filter(e => e.data?.rule);
     const page = ev.filter(e => e.src === 'page');
     const walls = page.filter(e => /^wall-visible/.test(e.msg));
+    for ( const w of [ ...(snap?.walls || []), ...lateWalls ] ) {
+        if ( w.role !== 'wall' || walls.some(e => e.msg.includes(w.selector)) ) { continue; }
+        walls.push({ msg: `wall-visible: ${w.role} ${w.selector} :: ${w.text}`, data: { t: Math.round(rec.stoppedAt - rec.startedAt) } });
+    }
+    const removedWalls = ev.filter(e => e.src === 'cleanup' && /^wall-removed: wall/.test(e.msg));
     const baits = page.filter(e => /^bait-check/.test(e.msg));
     const dialogs = page.filter(e => /^dialog\./.test(e.msg));
     const timers = page.filter(e => /^timer\.|^eval|script-inline-adblock/.test(e.msg));
@@ -678,6 +691,7 @@ function analyze(rec, snap, st, extState) {
     out.push(`## ${t('s.findings')}`);
     const finding = s => out.push(`- ${s}`);
     finding(walls.length ? t('s.wallSeen', walls.length, walls[0].data?.t ?? '?', walls[0].msg.slice(0, 200)) : t('s.noWall'));
+    if ( removedWalls.length ) { finding(t('s.wallRemoved', removedWalls.length, removedWalls[0].msg.slice(0, 200))); }
     if ( baits.length ) {
         finding(t('s.bait', baits.length, baits[0].msg));
         if ( baits[0].data?.stack ) { finding(t('s.origin', baits[0].data.stack)); }
@@ -706,7 +720,7 @@ function analyze(rec, snap, st, extState) {
     out.push(`## ${t('s.suggest')}`);
     if ( walls.length && !st?.neutralized ) {
         out.push(`- ${t('s.sugNeutralize')}`);
-    } else if ( walls.length && st?.neutralized ) {
+    } else if ( (walls.length || removedWalls.length) && st?.neutralized ) {
         out.push(`- ${t('s.sugAttach')}`);
         if ( baits.length ) { out.push(`- ${t('s.sugBait')}`); }
         if ( baitNet.length ) { out.push(`- ${t('s.sugException', baitNet[0].msg.split('?')[0])}`); }
@@ -773,9 +787,9 @@ async function runDiagnosis() {
         if ( $('#diagShot').checked ) {
             const s3 = step(t('d.shotStep'));
             shot = await screenshot(tabId).catch(( ) => null);
-            s3.textContent += shot ? ' ✓' : ` ${t('d.unavailable')}`;
+            s3.textContent += shot?.png ? ' ✓' : ` ${t('d.unavailable')}`;
         }
-        const summary = analyze(rec, snap, st, extState);
+        const summary = analyze(rec, snap, st, extState, shot?.walls);
         files.push({ name: 'RESUMO.md', data: summary });
         files.push({ name: 'events.jsonl', data: rec.events.map(e => JSON.stringify(e)).join('\n') });
         files.push({ name: 'tab-state.json', data: st });
@@ -785,7 +799,7 @@ async function runDiagnosis() {
             files.push({ name: 'page.json', data: rest });
             if ( html ) { files.push({ name: 'page.html', data: html }); }
         }
-        if ( shot ) { files.push({ name: 'screenshot.png', data: shot }); }
+        if ( shot?.png ) { files.push({ name: 'screenshot.png', data: shot.png }); }
         files.push({ name: 'meus-filtros.txt', data: extState?.myFilters || '' });
         files.push({ name: 'minhas-regras.json', data: await send({ what: 'pb:listRules' }) });
 

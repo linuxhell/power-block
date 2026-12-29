@@ -278,6 +278,53 @@ const isFallbackLoader = value => {
     return FALLBACK_RE.test(u.pathname + u.search);
 };
 const DEAD_SRC = 'about:invalid#pb-blocked';
+
+//    Since 2026-12-29 the fallback also hides behind ordinary looking
+//    WordPress paths (/wp-includes/js/dist/…/panel-settings.min.js?ver=…),
+//    so no URL pattern can tell it apart. Two answers:
+//    a) Bootstrap and loader both stop when <html> carries a 7-character
+//       `_xxxxxx` expando equal to location.href ("already running here").
+const markRunning = ( ) => {
+    const root = document.documentElement;
+    if ( root === null ) { return false; }
+    const key = '_' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
+    try {
+        defineProperty(root, key, { get: ( ) => location.href, enumerable: true, configurable: true });
+    } catch { }
+    return true;
+};
+if ( markRunning() === false ) {
+    const mo = new MutationObserver(( ) => { if ( markRunning() ) { mo.disconnect(); } });
+    mo.observe(document, { childList: true });
+}
+
+//    b) The bootstrap spells its candidate paths character by character
+//       (`/${`w`}p${`-`}…`). A script URL that an inline script contains only
+//       in that scrambled form is the fallback loader.
+const SCRAMBLE_RE = /\$\{\s*[`'"]|[`'"]\s*\+\s*[`'"]/g;
+const unscrambled = new WeakMap();
+const isScrambledCandidate = value => {
+    let u;
+    try { u = new URL(String(value), document.baseURI); } catch { return false; }
+    if ( u.pathname.length < 8 ) { return false; }
+    const path = u.pathname + u.search;
+    for ( const s of document.scripts ) {
+        if ( s.hasAttribute('src') ) { continue; }
+        let entry = unscrambled.get(s);
+        if ( entry === undefined ) {
+            const raw = s.text;
+            const hits = raw.length < 200000 ? raw.match(SCRAMBLE_RE) : null;
+            entry = hits !== null && hits.length >= 40
+                ? { raw, plain: raw.replace(/[`'"${}+\s]/g, '') }
+                : null;
+            // text may still be streaming in while the parser is at work
+            if ( entry !== null || document.readyState !== 'loading' ) { unscrambled.set(s, entry); }
+        }
+        if ( entry && entry.plain.includes(path) && entry.raw.includes(path) === false ) { return true; }
+    }
+    return false;
+};
+const isLoader = value => isFallbackLoader(value) || isScrambledCandidate(value);
 try {
     const proto = HTMLScriptElement.prototype;
     const desc = getOwnPropertyDescriptor(proto, 'src');
@@ -285,14 +332,14 @@ try {
         defineProperty(proto, 'src', {
             ...desc,
             set: cloak(function(v) {
-                if ( isFallbackLoader(v) ) { report('fallback-loader-blocked', v); v = DEAD_SRC; }
+                if ( isLoader(v) ) { report('fallback-loader-blocked', v); v = DEAD_SRC; }
                 return Reflect_apply(desc.set, this, [ v ]);
             }, desc.set),
         });
     }
     const setAttr = Element.prototype.setAttribute;
     Element.prototype.setAttribute = cloak(function(name, value) {
-        if ( this instanceof HTMLScriptElement && String(name).toLowerCase() === 'src' && isFallbackLoader(value) ) {
+        if ( this instanceof HTMLScriptElement && String(name).toLowerCase() === 'src' && isLoader(value) ) {
             report('fallback-loader-blocked', value);
             value = DEAD_SRC;
         }
