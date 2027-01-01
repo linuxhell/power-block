@@ -284,6 +284,7 @@ const DEAD_SRC = 'about:invalid#pb-blocked';
 //    so no URL pattern can tell it apart. Two answers:
 //    a) Bootstrap and loader both stop when <html> carries a 7-character
 //       `_xxxxxx` expando equal to location.href ("already running here").
+//       Dropped by the 2026-12-31 bootstrap, whose key is a salted hash.
 const markRunning = ( ) => {
     const root = document.documentElement;
     if ( root === null ) { return false; }
@@ -298,15 +299,12 @@ if ( markRunning() === false ) {
     mo.observe(document, { childList: true });
 }
 
-//    b) The bootstrap spells its candidate paths character by character
-//       (`/${`w`}p${`-`}…`). A script URL that an inline script contains only
-//       in that scrambled form is the fallback loader.
-const SCRAMBLE_RE = /\$\{\s*[`'"]|[`'"]\s*\+\s*[`'"]/g;
+//    b) The bootstrap scrambles its candidate paths (`/${`w`}p${`-`}…`, since
+//       2026-12-31 (('/w')+('p-')+…)). A script URL that an inline script
+//       contains only in such a form is the fallback loader.
+const SCRAMBLE_RE = /\$\{\s*[`'"]|[`'"][\s)]*\+[\s(]*[`'"]/g;
 const unscrambled = new WeakMap();
-const isScrambledCandidate = value => {
-    let u;
-    try { u = new URL(String(value), document.baseURI); } catch { return false; }
-    if ( u.pathname.length < 8 ) { return false; }
+const isScrambledCandidate = u => {
     const path = u.pathname + u.search;
     for ( const s of document.scripts ) {
         if ( s.hasAttribute('src') ) { continue; }
@@ -315,7 +313,7 @@ const isScrambledCandidate = value => {
             const raw = s.text;
             const hits = raw.length < 200000 ? raw.match(SCRAMBLE_RE) : null;
             entry = hits !== null && hits.length >= 40
-                ? { raw, plain: raw.replace(/[`'"${}+\s]/g, '') }
+                ? { raw, plain: raw.replace(/[`'"${}()+\s]/g, '') }
                 : null;
             // text may still be streaming in while the parser is at work
             if ( entry !== null || document.readyState !== 'loading' ) { unscrambled.set(s, entry); }
@@ -324,7 +322,47 @@ const isScrambledCandidate = value => {
     }
     return false;
 };
-const isLoader = value => isFallbackLoader(value) || isScrambledCandidate(value);
+
+//    c) Whatever the scrambling: on AntiAdBlockCore pages, a same-site script
+//       requested by the page's own inline code whose file name is nowhere to
+//       be read in the page is being hidden on purpose. Ordinary inline code
+//       has the file name in a string or in a data- attribute, and scripts
+//       requested by external files (bundlers, plugins) are left alone.
+const selfURL = ((new Error().stack || '').match(/[\w-]+:\/\/[^\s)]+?(?=:\d+:\d+)/) || [])[0];
+const calledByInlineCode = ( ) => {
+    const pageURL = location.href.replace(/#.*$/, '');
+    const limit = Error.stackTraceLimit;
+    let stack = '';
+    try {
+        Error.stackTraceLimit = 50;
+        stack = String(new Error().stack || '');
+    } catch { }
+    try { Error.stackTraceLimit = limit; } catch { }
+    const urls = (stack.match(/[\w-]+:\/\/[^\s)]+?(?=:\d+(?::\d+)?)/g) || [])
+        .map(v => v.replace(/#.*$/, ''))
+        .filter(v => v !== selfURL && /^https?:/.test(v));
+    return urls.length !== 0 && urls.every(v => v === pageURL);
+};
+const isHiddenCandidate = u => {
+    if ( document.querySelector('meta[name="antiadblockcore-verification" i]') === null ) { return false; }
+    // Without extension: `name + '.js'` is common in honest code
+    const name = u.pathname.slice(u.pathname.lastIndexOf('/') + 1).replace(/(.)\..*$/, '$1');
+    if ( name === '' || calledByInlineCode() === false ) { return false; }
+    const root = document.documentElement;
+    return root !== null && root.outerHTML.includes(name) === false;
+};
+
+const isLoader = value => {
+    if ( isFallbackLoader(value) ) { return true; }
+    try {
+        const u = new URL(String(value), document.baseURI);
+        const page = location.hostname.replace(/^www\./, '');
+        if ( u.hostname !== page && u.hostname.endsWith(`.${page}`) === false ) { return false; }
+        if ( u.pathname.length < 8 ) { return false; }
+        return isScrambledCandidate(u) || isHiddenCandidate(u);
+    } catch { }
+    return false;
+};
 try {
     const proto = HTMLScriptElement.prototype;
     const desc = getOwnPropertyDescriptor(proto, 'src');

@@ -356,13 +356,14 @@ async function fetchReleases() {
     const list = await res.json();
     for (const rel of list) {
         if (rel.draft || rel.prerelease) { continue; }
-        const match = /^(lite|full)-v(\d+(?:\.\d+){3})$/.exec(rel.tag_name);
-        if (!match) { continue; }
-        const [, kind, version] = match;
-        if (version.localeCompare(release[kind].version, 'en', { numeric: true }) < 0) { continue; }
-        const pattern = kind === 'lite' ? /\.chromium\.zip$/i : /\.signed\.xpi$/i;
-        const asset = rel.assets.find(a => pattern.test(a.name));
-        if (asset) { release[kind] = { url: asset.browser_download_url, version }; }
+        /* One release holds the packages of every browser: go by file name */
+        for (const { name, browser_download_url: url } of rel.assets) {
+            const match = /^power-block(-lite)?_(\d+(?:\.\d+){3})\.(chromium\.zip|firefox\.signed\.xpi)$/i.exec(name);
+            if (!match || Boolean(match[1]) !== /^chromium/i.test(match[3])) { continue; }
+            const kind = match[1] ? 'lite' : 'full', version = match[2];
+            if (version.localeCompare(release[kind].version, 'en', { numeric: true }) < 0) { continue; }
+            release[kind] = { url, version };
+        }
     }
     renderRelease();
 }

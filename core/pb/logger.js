@@ -630,7 +630,13 @@ async function screenshot(tabId) {
         await sleep(150);
     }
     await sleep(1500);
-    const dataURL = await send({ what: 'pb:captureTab', tabId });
+    // The browser refuses a capture now and then (busy, window not ready yet)
+    let dataURL;
+    for ( let i = 0; i < 4; i++ ) {
+        dataURL = await send({ what: 'pb:captureTab', tabId });
+        if ( typeof dataURL === 'string' ) { break; }
+        await sleep(700);
+    }
     // The recording runs with the tab in the background; some walls only show
     // up once the tab is looked at, so check again while it is in front.
     let walls = [];

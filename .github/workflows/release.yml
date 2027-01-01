@@ -77,13 +77,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rel() { gh release view "$1" >/dev/null 2>&1 && echo no || echo yes; }
-          NEED_LITE=$(rel "lite-v$LITE_VERSION")
-          NEED_FULL=$(rel "full-v$FULL_VERSION")
+          # One release per version set, tagged lite-v… (installed copies look
+          # for that tag), with the packages of every browser inside.
+          NEED_LITE=yes; NEED_FULL=yes
+          if gh release view "lite-v$LITE_VERSION" >/dev/null 2>&1; then NEED_LITE=no; fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" > /tmp/releases.json
+          OLD_XPI=$(jq -rs --arg n "power-block_${FULL_VERSION}.firefox.signed.xpi" \
+            '[.[][] | .tag_name as $t | .assets[] | select(.name == $n) | $t][0] // ""' /tmp/releases.json)
+          OLD_ZIP=$(jq -rs --arg n "power-block_${FULL_VERSION}.firefox.zip" \
+            '[.[][] | .assets[] | select(.name == $n) | .name][0] // ""' /tmp/releases.json)
+          if [ -n "$OLD_XPI$OLD_ZIP" ]; then NEED_FULL=no; fi
           if [ "${{ inputs.force }}" = "true" ]; then NEED_LITE=yes; NEED_FULL=yes; fi
-          echo "NEED_LITE=$NEED_LITE" >> "$GITHUB_ENV"
-          echo "NEED_FULL=$NEED_FULL" >> "$GITHUB_ENV"
-          echo "lite $LITE_VERSION → $NEED_LITE | full $FULL_VERSION → $NEED_FULL"
+          { echo "NEED_LITE=$NEED_LITE"; echo "NEED_FULL=$NEED_FULL"; echo "OLD_XPI=$OLD_XPI"; } >> "$GITHUB_ENV"
+          echo "lite $LITE_VERSION → $NEED_LITE | full $FULL_VERSION → $NEED_FULL (já assinado em: ${OLD_XPI:-nenhum})"
 
       - name: End-to-end tests (real Chromium)
         timeout-minutes: 15
@@ -107,38 +113,67 @@ jobs:
           URL="https://github.com/${{ github.repository }}/releases/download/lite-v${LITE_VERSION}/power-block-lite_${LITE_VERSION}.crx"
           printf "<?xml version='1.0' encoding='UTF-8'?>\n<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n  <app appid='%s'>\n    <updatecheck codebase='%s' version='%s' />\n  </app>\n</gupdate>\n" "$ID" "$URL" "$LITE_VERSION" > updates/lite-updates.xml
 
-      - name: Sign XPI (Firefox, unlisted)
-        if: env.NEED_FULL == 'yes' && env.HAS_AMO == 'true'
+      # Mozilla signs each version only once. In order: a copy signed by hand
+      # and committed to docs/downloads, the one already released, a new one.
+      - name: Signed XPI (Firefox, unlisted)
+        if: env.NEED_LITE == 'yes' || env.NEED_FULL == 'yes'
         env:
+          GH_TOKEN: ${{ github.token }}
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
-          npx --yes web-ext@8 sign --channel=unlisted --source-dir dist/power-block.firefox \
-            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir dist/signed
-          mv dist/signed/*.xpi "dist/power-block_${FULL_VERSION}.firefox.signed.xpi"
-          node -e "
-            const f='updates/full-updates.json', fs=require('fs');
-            const j={addons:{'power-block@linuxhell':{updates:[{version:'$FULL_VERSION',
-              update_link:'https://github.com/${{ github.repository }}/releases/download/full-v$FULL_VERSION/power-block_${FULL_VERSION}.firefox.signed.xpi'}]}}};
-            fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');"
+          NAME="power-block_${FULL_VERSION}.firefox.signed.xpi"
+          if [ -f "docs/downloads/$NAME" ]; then
+            echo "Usando o .xpi assinado manualmente"
+            cp "docs/downloads/$NAME" "dist/$NAME"
+          elif [ -n "$OLD_XPI" ]; then
+            echo "Reaproveitando o .xpi de $OLD_XPI"
+            gh release download "$OLD_XPI" --pattern "$NAME" --dir dist
+          elif [ "$HAS_AMO" = "true" ]; then
+            npx --yes web-ext@8 sign --channel=unlisted --source-dir dist/power-block.firefox \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir dist/signed
+            mv dist/signed/*.xpi "dist/$NAME"
+          else
+            echo "::warning::Firefox sem assinatura: só o .zip será publicado"
+            exit 0
+          fi
+          unzip -l "dist/$NAME" | grep -q META-INF/mozilla.rsa
+          test "$(unzip -p "dist/$NAME" manifest.json | jq -r .version)" = "$FULL_VERSION"
+          jq -n --arg v "$FULL_VERSION" \
+            --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/lite-v$LITE_VERSION/$NAME" \
+            '{addons: {"power-block@linuxhell": {updates: [{version: $v, update_link: $u}]}}}' > updates/full-updates.json
 
-      - name: Release Power Block Lite
-        if: env.NEED_LITE == 'yes'
+      - name: Release (Chrome, Edge, Brave and Firefox together)
+        if: env.NEED_LITE == 'yes' || env.NEED_FULL == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "lite-v$LITE_VERSION" --title "Power Block Lite $LITE_VERSION (Chromium, MV3)" \
-            --notes "Base: uBO Lite $(jq -r .version .upstream/ubol-home/chromium/manifest.json) com filtros atualizados. Instalação e atualização automática: veja o README." \
-            dist/power-block-lite_*.zip $(ls dist/*.crx 2>/dev/null)
-
-      - name: Release Power Block (Firefox)
-        if: env.NEED_FULL == 'yes'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "full-v$FULL_VERSION" --title "Power Block $FULL_VERSION (Firefox, MV2)" \
-            --notes "Base: uBlock Origin $UBO_TAG. As listas de filtros se atualizam sozinhas como no uBO." \
-            dist/power-block_*.firefox.zip $(ls dist/*.signed.xpi 2>/dev/null)
+          TAG="lite-v$LITE_VERSION"
+          XPI="dist/power-block_${FULL_VERSION}.firefox.signed.xpi"
+          [ -f "$XPI" ] || XPI="dist/power-block_${FULL_VERSION}.firefox.zip"
+          # Edge runs the very same package; its own file name avoids doubts
+          EDGE="dist/power-block-lite_${LITE_VERSION}.edge.zip"
+          cp "dist/power-block-lite_${LITE_VERSION}.chromium.zip" "$EDGE"
+          FILES=("dist/power-block-lite_${LITE_VERSION}.chromium.zip" "$EDGE" "$XPI")
+          CRX="dist/power-block-lite_${LITE_VERSION}.crx"
+          if [ -f "$CRX" ]; then FILES+=("$CRX"); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Same Chromium version, new Firefox one: add it to that release
+            if [ "$NEED_LITE" = "no" ]; then FILES=("$XPI"); fi
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            {
+              echo "| Navegador | Arquivo |"
+              echo "|---|---|"
+              echo "| Chrome, Brave, Vivaldi, Opera | \`power-block-lite_${LITE_VERSION}.chromium.zip\` |"
+              echo "| Edge | \`$(basename "$EDGE")\` |"
+              echo "| Firefox | \`$(basename "$XPI")\` |"
+              echo
+              echo "Base: uBO Lite $(jq -r .version .upstream/ubol-home/chromium/manifest.json) e uBlock Origin $UBO_TAG, com filtros atualizados. Instalação e atualização automática: veja o README."
+            } > /tmp/notes.md
+            gh release create "$TAG" --title "Power Block $LITE_VERSION (Chrome, Edge, Brave) + $FULL_VERSION (Firefox)" \
+              --notes-file /tmp/notes.md "${FILES[@]}"
+          fi
 
       - name: Publish update manifests
         if: env.NEED_LITE == 'yes' || env.NEED_FULL == 'yes'

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="antiadblockcore-verification" content="arZW8iChrKPdqJb1TUBCReGR">
+<title>AntiAdBlockCore 2026-12-31 (marca por hash, outro embaralhamento)</title>
+<script async id="c839833e-js" src="http://z9snqc.fb4.test/4245c2/4b7ea0/main.fb71facc6f58dac3.m%6As"></script>
+</head><body><h1>Portable App</h1><p>Conteúdo.</p><div style="height:2000px"></div>
+<script>
+/* same decision logic as the real bootstrap of 2026-12-31: no expando that an
+   extension could fake. ?b64: names hidden in a way no text pattern knows */
+!function(){
+  var js = document.getElementById('c839833e-js'), done = 0;
+  function run(){
+    if (done) return; done = 1;
+    try { if (+localStorage.getItem('_f780') > Date.now()) return; } catch (e) {}
+    var U = /b64/.test(location.search)
+      ? [atob('L3dwLWNvbnRlbnQvdGhlbWVzL2RlbW8vaW5jbHVkZXMvbmF2aWdhdGlvbi9hc3NldHMvanMvcGFyc2VyLWF2YXRhci5taW4uanM/dmVyPTE3OTIyNzc0NjA='), atob('L3dwLWluY2x1ZGVzL2pzL2Rldi9wYW5lbC1zZXR0aW5ncy5taW4uanM/dmVyPTUyYmI1MmJjNjkwMQ==')]
+      : [(('/')+("wp")+("-")+('co')+("n")+("te")+('n')+("t/")+("t")+('he')+("m")+("es")+('/')+("de")+("m")+('o/')+("i")+("nc")+('l')+("ud")+("e")+('s/')+("n")+("av")+('i')+("ga")+("t")+('io')+("n")+("/a")+('s')+("se")+("t")+('s/')+("j")+("s/")+('p')+("ar")+("s")+('er')+("-")+("av")+('a')+("ta")+("r")+('.m')+("i")+("n.")+('j')+("s?")+("v")+('er')+("=")+("17")+('9')+("22")+("7")+('74')+("6")+("0")),
+         (('/')+("wp")+("-")+('in')+("c")+("lu")+('d')+("es")+("/")+('js')+("/")+("de")+('v')+("/p")+("a")+('ne')+("l")+("-s")+('e')+("tt")+("i")+('ng')+("s")+(".m")+('i')+("n.")+("j")+('s?')+("v")+("er")+('=')+("52")+("b")+('b5')+("2")+("bc")+('6')+("90")+("1"))], i = 0;
+    (function next(){
+      if (i >= U.length) { try { localStorage.setItem('_f780', Date.now() + 600000); } catch (e) {} return; }
+      var s = Document.prototype.createElement.call(document, 'script'); s.async = true;
+      s.addEventListener('error', next);
+      s.addEventListener('load', function(){ if ((window.__tlm || 0).stage) return; next(); });
+      s.src = location.origin + U[i++]; document.head.appendChild(s);
+    })();
+  }
+  if (js) { js.addEventListener('error', function(){ setTimeout(run, 50); }); js.addEventListener('load', function(){ setTimeout(run, 50); }); }
+  setTimeout(run, 6000);
+}();
+</script>
+<!-- scripts that must keep working: plain name, glued name, name in a data-
+     attribute, and a computed name requested by an external file -->
+<i id="lazy" data-src="/js/ok-data.js"></i>
+<script>
+(function(){
+  function add(u){ var s = document.createElement('script'); s.src = u; document.head.appendChild(s); }
+  add('/js/ok-plain.js?ver=2');
+  var base = '/js/'; add(base + 'ok-glued' + '.js');
+  setTimeout(function(){ add(document.getElementById('lazy').dataset.src); }, 100);
+})();
+</script>
+<script src="/js/bundler.js"></script>
+</body></html>

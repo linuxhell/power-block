@@ -66,7 +66,7 @@ with sync_playwright() as p:
         args=[
             f'--disable-extensions-except={EXT}',
             f'--load-extension={EXT}',
-            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}, MAP fb2.test 127.0.0.1:{PORT}, MAP *.fb2.test 127.0.0.1:{PORT}, MAP fb3.test 127.0.0.1:{PORT}, MAP *.fb3.test 127.0.0.1:{PORT}, MAP small.test 127.0.0.1:{PORT}',
+            f'--host-resolver-rules=MAP hostile.test 127.0.0.1:{PORT}, MAP fab.test 127.0.0.1:{PORT}, MAP clean.test 127.0.0.1:{PORT}, MAP *.clean.test 127.0.0.1:{PORT}, MAP aabc.test 127.0.0.1:{PORT}, MAP *.aabc.test 127.0.0.1:{PORT}, MAP shadow.test 127.0.0.1:{PORT}, MAP fallback.test 127.0.0.1:{PORT}, MAP *.fallback.test 127.0.0.1:{PORT}, MAP fb2.test 127.0.0.1:{PORT}, MAP *.fb2.test 127.0.0.1:{PORT}, MAP fb3.test 127.0.0.1:{PORT}, MAP fb4.test 127.0.0.1:{PORT}, MAP *.fb4.test 127.0.0.1:{PORT}, MAP *.fb3.test 127.0.0.1:{PORT}, MAP small.test 127.0.0.1:{PORT}',
         ],
         viewport={'width': 1280, 'height': 800},
     )
@@ -357,6 +357,26 @@ with sync_playwright() as p:
         check(f'após neutralizar ({label}): fallback não roda, sem parede', not covered and not ran, f'covered={covered} tlm={ran}')
         check(f'scripts normais do site continuam ({label})', ok == 2, f'ok={ok}')
     p8.close()
+
+    print('\n[9f] AntiAdBlockCore 2026-12-31: marca por hash e outro embaralhamento')
+    p9 = ctx.new_page()
+    p9.goto('http://fb4.test/aabc-fallback4.html')
+    time.sleep(5)
+    covered = p9.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+    check('sem neutralizar: fallback mostra a parede', covered)
+    tid9 = tab_id('aabc-fallback4')
+    msg({'what': 'pb:rescan', 'tabId': tid9})
+    msg({'what': 'pb:neutralize', 'tabId': tid9})
+    for label, query in (('pedaços de texto', ''), ('base64', '?b64')):
+        p9.evaluate("localStorage.clear()")
+        p9.goto('http://fb4.test/aabc-fallback4.html' + query)
+        time.sleep(8)
+        covered = p9.evaluate("document.elementFromPoint(innerWidth/2, innerHeight/2).localName.includes('-')")
+        ran = p9.evaluate("!!window.__tlm")
+        ok = p9.evaluate("window.__ok")
+        check(f'após neutralizar ({label}): fallback não roda, sem parede', not covered and not ran, f'covered={covered} tlm={ran}')
+        check(f'scripts normais do site continuam ({label})', ok == 4, f'ok={ok}')
+    p9.close()
 
     print('\n[10] parede que se defende (estilo inline re-aplicado)')
     p4 = ctx.new_page()

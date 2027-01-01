@@ -56,11 +56,15 @@ export function createUpdater({ flavor, store, logEvent }) {
     // The package this kind of install can actually use. A Firefox release
     // without a signed .xpi (or a Chromium one without .crx, for managed
     // installs) must not be announced: the browser would never install it.
-    const packageOf = rel => {
+    // One release carries the packages of every browser, so the version is read
+    // from the file name and not from the tag.
+    const packagesOf = rel => {
         const wanted = installType === 'development'
-            ? (flavor === 'lite' ? /\.chromium\.zip$/i : /\.firefox\.zip$/i)
-            : (flavor === 'lite' ? /\.crx$/i : /\.signed\.xpi$/i);
-        return (rel.assets || []).find(a => wanted.test(a.name));
+            ? (flavor === 'lite' ? /\.chromium\.zip$/i : /\.firefox\.(?:zip|signed\.xpi)$/i)
+            : (flavor === 'lite' ? /\.crx$/i : /\.firefox\.signed\.xpi$/i);
+        return (rel.assets || []).filter(a => wanted.test(a.name)).map(asset => ({
+            rel, asset, version: /_(\d+(?:\.\d+){3})\./.exec(asset.name)?.[1],
+        })).filter(p => p.version !== undefined);
     };
 
     // The system keeps notifications around after the update is done
@@ -103,12 +107,8 @@ export function createUpdater({ flavor, store, logEvent }) {
             let best = null;
             for ( const rel of releases ) {
                 if ( rel.draft || rel.prerelease ) { continue; }
-                const m = new RegExp(`^${flavor}-v(.+)$`).exec(rel.tag_name || '');
-                if ( m === null ) { continue; }
-                const asset = packageOf(rel);
-                if ( asset === undefined ) { continue; }
-                if ( best === null || compareVersions(m[1], best.version) > 0 ) {
-                    best = { version: m[1], rel, asset };
+                for ( const p of packagesOf(rel) ) {
+                    if ( best === null || compareVersions(p.version, best.version) > 0 ) { best = p; }
                 }
             }
             st.checkedAt = Date.now();

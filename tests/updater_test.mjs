@@ -82,6 +82,16 @@ await test('Firefox: signed release is offered', async ( ) => {
     env.releases = [ rel('full-v1.78.2.12', 'power-block_1.78.2.12.firefox.signed.xpi', 'power-block_1.78.2.12.firefox.zip') ];
     assert.equal((await boot('full', '1.78.0.12', 'normal').check(true)).available, true);
 });
+await test('one release for all browsers: each one sees its own version', async ( ) => {
+    env.releases = [ rel('lite-v2026.1228.1533.14', 'power-block-lite_2026.1228.1533.14.chromium.zip', 'power-block_1.78.2.14.firefox.signed.xpi') ];
+    assert.equal((await boot('full', '1.78.2.13', 'normal').check(true)).latest, '1.78.2.14');
+    data = {};
+    assert.equal((await boot('full', '1.78.2.14', 'normal').check(true)).available, false);
+    data = {};
+    const st = await boot('lite', '2026.1228.1533.13').check(true);
+    assert.equal(st.latest, '2026.1228.1533.14');
+    assert.match(st.asset, /chromium\.zip$/);
+});
 await test('notice of a release that was withdrawn goes away', async ( ) => {
     env.releases = [ V12 ];
     await boot('lite', '2026.1218.1630.12').check(true);
